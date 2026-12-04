@@ -147,6 +147,7 @@ install -dm0755 %{buildroot}%{_sharedstatedir}/epic-games-fedora
 cd %{srcname}
 tests/proton-hook-test.sh
 tests/launch-test.sh
+tests/update-test.sh
 (cd proton-gui && cargo test --release --offline --locked)
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 

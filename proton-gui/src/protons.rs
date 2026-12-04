@@ -446,4 +446,43 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label(), "System-Proton");
     }
+
+    #[test]
+    fn handles_broken_symlinks_flatpak_version_eq_name_and_case_insensitive_sort() {
+        let home = TempDir::new("edge-cases");
+        let flatpak_compat = home
+            .path()
+            .join(".var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d");
+        fs::create_dir_all(&flatpak_compat).unwrap();
+
+        // Битый симлинк молча пропускается.
+        std::os::unix::fs::symlink(
+            home.path().join("does-not-exist"),
+            flatpak_compat.join("Broken-Proton"),
+        )
+        .unwrap();
+
+        // version == name не дублирует скобки в label().
+        let z_proton = flatpak_compat.join("z-proton");
+        fake_proton(&z_proton, true);
+        fs::write(z_proton.join("version"), "123 z-proton\n").unwrap();
+
+        // В ASCII 'B'(66) < 'a'(97), но без учёта регистра "alpha-proton" идёт раньше "Beta-Proton".
+        let a_proton = flatpak_compat.join("alpha-proton");
+        fake_proton(&a_proton, true);
+
+        let b_proton = flatpak_compat.join("Beta-Proton");
+        fake_proton(&b_proton, true);
+
+        let found = discover_in(home.path(), &[]);
+        let labels: Vec<String> = found.iter().map(ProtonInstall::label).collect();
+        assert_eq!(
+            labels,
+            vec![
+                "alpha-proton".to_owned(),
+                "Beta-Proton".to_owned(),
+                "z-proton".to_owned(),
+            ]
+        );
+    }
 }

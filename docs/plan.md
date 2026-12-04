@@ -27,7 +27,7 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-05`, `AUD-06`; P2 — `AUD-16`, `AUD-17`, `AUD-18`, `AUD-19`; P3 — `AUD-22`, `AUD-25`.
+**Первая выполнимая очередь (без блокеров):** P1 — `AUD-09`; P2 — `AUD-16`, `AUD-17`, `AUD-18`, `AUD-19`; P3 — `AUD-22`, `AUD-25`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
@@ -35,8 +35,8 @@
 | [AUD-02](#aud-02) | P1 | Продукт (systemd `.path`/`.service`) | `AUD-01` | [#5](https://github.com/snaplyze/epic-games-fedora/issues/5) | DONE |
 | [AUD-03](#aud-03) | P1 | Данные (`umu-database.csv` RFC 4180) | нет | [#6](https://github.com/snaplyze/epic-games-fedora/issues/6) | DONE |
 | [AUD-04](#aud-04) | P1 | Доставка (мульти-Fedora релизы) | `AUD-06`, `AUD-09` | [#7](https://github.com/snaplyze/epic-games-fedora/issues/7) | OPEN |
-| [AUD-05](#aud-05) | P1 | CI (`install-test` в чистом контейнере) | нет | [#8](https://github.com/snaplyze/epic-games-fedora/issues/8) | OPEN |
-| [AUD-06](#aud-06) | P1 | Тесты + данные (`epic-games-update`) | нет | [#9](https://github.com/snaplyze/epic-games-fedora/issues/9) | OPEN |
+| [AUD-05](#aud-05) | P1 | CI (`install-test` в чистом контейнере) | нет | [#8](https://github.com/snaplyze/epic-games-fedora/issues/8) | DONE |
+| [AUD-06](#aud-06) | P1 | Тесты + данные (`epic-games-update`) | нет | [#9](https://github.com/snaplyze/epic-games-fedora/issues/9) | DONE |
 | [AUD-07](#aud-07) | P1 | Тесты (`proton-hook-test`, `protons.rs`, `lib.sh`) | `AUD-01` | [#10](https://github.com/snaplyze/epic-games-fedora/issues/10) | DONE |
 | [AUD-08](#aud-08) | P1 | Тесты (`tray-shim-check` + CI `xvfb-run`) | `AUD-07`, `AUD-11` | [#11](https://github.com/snaplyze/epic-games-fedora/issues/11) | DONE |
 | [AUD-09](#aud-09) | P1 | CI (стоимость `Package` и `Build RPM`) | `AUD-05`, `AUD-06`, `AUD-07` | [#12](https://github.com/snaplyze/epic-games-fedora/issues/12) | OPEN |
@@ -50,8 +50,8 @@
 | [AUD-17](#aud-17) | P2 | Сборка (`create-source-archive`, `build-rpm`, `unsquashfs`, `package.yml`) | нет | [#20](https://github.com/snaplyze/epic-games-fedora/issues/20) | OPEN |
 | [AUD-18](#aud-18) | P2 | Проверки (`verify-package`, `%changelog`, `rpmlint --strict`, `clippy`) | нет | [#21](https://github.com/snaplyze/epic-games-fedora/issues/21) | OPEN |
 | [AUD-19](#aud-19) | P2 | Упаковка (`spec` скриптлеты + hardening `.service`) | `AUD-02` | [#22](https://github.com/snaplyze/epic-games-fedora/issues/22) | OPEN |
-| [AUD-20](#aud-20) | P2 | Тесты (unit-тесты `proton-gui` + вывод `--list` в CI) | `AUD-05`, `AUD-07`, `AUD-13`, `AUD-14`, `AUD-15` | [#23](https://github.com/snaplyze/epic-games-fedora/issues/23) | OPEN |
-| [AUD-21](#aud-21) | P2 | Документация (актуализация `AGENTS.md`) | `AUD-05` | [#24](https://github.com/snaplyze/epic-games-fedora/issues/24) | OPEN |
+| [AUD-20](#aud-20) | P2 | Тесты (unit-тесты `proton-gui` + вывод `--list` в CI) | `AUD-05`, `AUD-07`, `AUD-13`, `AUD-14`, `AUD-15` | [#23](https://github.com/snaplyze/epic-games-fedora/issues/23) | DONE |
+| [AUD-21](#aud-21) | P2 | Документация (актуализация `AGENTS.md`) | `AUD-05` | [#24](https://github.com/snaplyze/epic-games-fedora/issues/24) | DONE |
 | [AUD-22](#aud-22) | P3 | Продукт (ротация `proton.log` + форки `router`) | `AUD-01`, `AUD-03`, `AUD-10`, `AUD-11`, `AUD-12` | [#25](https://github.com/snaplyze/epic-games-fedora/issues/25) | OPEN |
 | [AUD-23](#aud-23) | P3 | Упаковка и чистка (`Requires`, `--as-needed`, `epic-dw-proton`, `LICENSE`) | `AUD-01`, `AUD-19` | [#26](https://github.com/snaplyze/epic-games-fedora/issues/26) | OPEN |
 | [AUD-24](#aud-24) | P3 | Продукт (`proton-gui`: `File::take`, `Toast`, `DesktopAppInfo`) | нет | [#27](https://github.com/snaplyze/epic-games-fedora/issues/27) | DONE |
@@ -121,7 +121,7 @@
 - **Влияние:** пропуск runtime-зависимости (`libayatana-appindicator-gtk3`, `curl`, `gawk`, `grep`) пройдёт зелёный CI и сломает установку у пользователей.
 - **Результат и решение (S; риски: +1–2 мин CI до `AUD-09`):** вынести установку в отдельный job `install-test` (`needs: [fedora-release, rpm]`, `container: ${{ needs.fedora-release.outputs.image }}`), скачивающий RPM через `actions/download-artifact` и выполняющий `dnf install -y`, `rpm -V`, `ldd` по всем 4 ELF (`EpicGamesLauncher`, `epic-games-proton`, `libEOSSDK-Linux-Shipping.so`, `libayatana-appindicator3.so.1`), `systemd-analyze verify`, `/usr/bin/epic-games-proton --list` и `dnf remove -y epic-games-launcher`.
 - **Приёмка:** `install-test` запускается на чистом образе Fedora без `Install Fedora build tools`; все 4 ELF без `not found`, `rpm -V`, `systemd-analyze verify` и `dnf remove` проходят успешно.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать сразу в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: выделен чистый job `install-test` в `package.yml` (`actions/download-artifact`, `dnf install`, `rpm -V`, `ldd` по 4 ELF, `systemd-analyze verify` с `XDG_RUNTIME_DIR`, проверка строк `--list`, `dnf remove`); проверка: YAML + `podman` `systemd-analyze verify`, подтверждается в CI PR.
 
 #### AUD-06
 **Добавить автономный набор тестов `tests/update-test.sh` для `libexec/epic-games-update` и исправить обработку дублей `rpm -q` и CRLF в `SHA256SUMS`**
@@ -131,7 +131,7 @@
 - **Влияние:** регрессия в `epic-games-update` доходит до релиза незамеченной и блокирует удалённые исправления.
 - **Результат и решение (M; риски: минимальные — офлайн, без `root`):** исправить `rpm -q --qf '%{VERSION}-%{RELEASE}\n'` (требовать ровно 1 строку) и зачистку `\r` / `[0-9a-fA-F]{64}` в `SHA256SUMS`; создать `tests/update-test.sh` с заглушками `curl`/`dnf`/`rpm` (делегируя `rpm --eval` настоящему `rpm`), покрыв `--check`, неверный флаг, `@UPDATE_REPO@`, HTTP `200`/`404`/5xx, 0/2 строк, невалидный хеш и пути со `/` в `SHA256SUMS`, CRLF, дубль `rpm -q`, EVR `<`/`==`/`>`, ошибки `sha256sum`/`checksig`/`%{NAME}` и контроль отсутствия лишнего вызова `dnf`.
 - **Приёмка:** `tests/update-test.sh` проходит локально и в `%check` без сети и `root`, проходит `shellcheck -s bash`, покрывает все перечисленные ветки.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать сразу в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `LC_ALL=C`, проверка 1 строки `rpm -q --qf '...\n'`, строгий `evr_compare` через `os.getenv`, проверка полных метаданных RPM (`NAME`/`ARCH`/`EPOCHNUM`/`VERSION-RELEASE`), очистка `\r` и `[0-9a-fA-F]{64}` в `SHA256SUMS`; добавлен `tests/update-test.sh` (43 проверки) в `%check`; проверка: PASS (`tests/update-test.sh` 43/43, `shellcheck -s bash`).
 
 #### AUD-07
 **Исправить ложноположительный тест, гонки и 94.4% простоя `sleep` в `tests/proton-hook-test.sh`, изолировать тесты `proton-gui/src/protons.rs` от хоста и вынести общий `check()`**
@@ -297,7 +297,7 @@
 - **Влияние и результат:** все 5 модулей `proton-gui` покрыты поведенческими тестами без дисплея, а CI проверяет ключевые строки вывода `--list`.
 - **Решение (M; риски: минимальные):** вынести чистые `is_russian_names`, `ProtonConfig::set_game` (убрав дубль с `main.rs:409-413`) и `format_list`; покрыть доказанные пробелы по всем 5 модулям (`i18n.rs`: `is_russian_names`; `main.rs`: `set_game`, `format_list`; `config.rs`: `load`/`save` и санитизация `\n`/`\r`; `epic.rs`: чтение с диска и битый `catalog-cache.json`; `protons.rs`: битые симлинки, Flatpak, `version == name`, сортировка); проверять вывод `--list` в `install-test`.
 - **Приёмка:** `cargo test --release --offline --locked` проверяет все 5 модулей и перечисленные кейсы; CI валидирует ключевые строки вывода `/usr/bin/epic-games-proton --list`.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-05`, `AUD-07`, `AUD-13`..`AUD-15`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: вынесены чистые `is_russian_names`, `ProtonConfig::set_game`, `format_list`; добавлены unit-тесты всех 5 модулей (`i18n`, `main`, `config`, `epic`, `protons`, `fs_util`: 24 теста); добавлена валидация строк `--list` в `install-test`; проверка: PASS (`cargo test` 24/24, `clippy`, `fmt`).
 
 #### AUD-21
 **Актуализировать `AGENTS.md` по выявленным расхождениям (`AGENTS.md:9,12,16,19,25`)**
@@ -307,7 +307,7 @@
 - **Влияние и результат:** точные инструкции агентов размером заметно меньше 24 000 Б.
 - **Решение (S; риски: отсутствуют):** точечно обновить 5 строк в `AGENTS.md` после `AUD-05` и подтвердить загрузку в `agy`/`opencode`.
 - **Приёмка:** `AGENTS.md` согласован с `package.yml`, `release.yml`, `config.rs`, `router` и `docs/plan.md`; размер <24 000 Б; загрузка подтверждена.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-05`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: обновлены строки `4-13, 16, 19, 23, 25` в `AGENTS.md` (9 922 Б / 32 строки < 24 000 Б) и `%check` в `README.md`; проверка: PASS (сверка с `package.yml`/`release.yml`/`config.rs`/`docs/plan.md` + проверка загрузки).
 
 #### AUD-22
 **Ограничить рост `proton.log` ротацией и сократить лишние форки в `libexec/epic-games-proton-router`**
