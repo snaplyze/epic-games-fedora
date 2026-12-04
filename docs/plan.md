@@ -27,21 +27,21 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-02`, `AUD-05`, `AUD-06`, `AUD-07`; P2 — `AUD-11` (разблокирует P1 `AUD-08`), `AUD-10`, `AUD-13`, `AUD-14`, `AUD-16`, `AUD-17`, `AUD-18`; P3 — `AUD-24`.
+**Первая выполнимая очередь (без блокеров):** P1 — `AUD-05`, `AUD-06`; P2 — `AUD-10`, `AUD-13`, `AUD-14`, `AUD-15`, `AUD-16`, `AUD-17`, `AUD-18`, `AUD-19`; P3 — `AUD-24`, `AUD-25`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
 | [AUD-01](#aud-01) | P1 | Продукт (hook/router, гонка + форки) | нет | [#4](https://github.com/snaplyze/epic-games-fedora/issues/4) | DONE |
-| [AUD-02](#aud-02) | P1 | Продукт (systemd `.path`/`.service`) | `AUD-01` | [#5](https://github.com/snaplyze/epic-games-fedora/issues/5) | OPEN |
+| [AUD-02](#aud-02) | P1 | Продукт (systemd `.path`/`.service`) | `AUD-01` | [#5](https://github.com/snaplyze/epic-games-fedora/issues/5) | DONE |
 | [AUD-03](#aud-03) | P1 | Данные (`umu-database.csv` RFC 4180) | нет | [#6](https://github.com/snaplyze/epic-games-fedora/issues/6) | DONE |
 | [AUD-04](#aud-04) | P1 | Доставка (мульти-Fedora релизы) | `AUD-06`, `AUD-09` | [#7](https://github.com/snaplyze/epic-games-fedora/issues/7) | OPEN |
 | [AUD-05](#aud-05) | P1 | CI (`install-test` в чистом контейнере) | нет | [#8](https://github.com/snaplyze/epic-games-fedora/issues/8) | OPEN |
 | [AUD-06](#aud-06) | P1 | Тесты + данные (`epic-games-update`) | нет | [#9](https://github.com/snaplyze/epic-games-fedora/issues/9) | OPEN |
-| [AUD-07](#aud-07) | P1 | Тесты (`proton-hook-test`, `protons.rs`, `lib.sh`) | `AUD-01` | [#10](https://github.com/snaplyze/epic-games-fedora/issues/10) | OPEN |
-| [AUD-08](#aud-08) | P1 | Тесты (`tray-shim-check` + CI `xvfb-run`) | `AUD-07`, `AUD-11` | [#11](https://github.com/snaplyze/epic-games-fedora/issues/11) | OPEN |
+| [AUD-07](#aud-07) | P1 | Тесты (`proton-hook-test`, `protons.rs`, `lib.sh`) | `AUD-01` | [#10](https://github.com/snaplyze/epic-games-fedora/issues/10) | DONE |
+| [AUD-08](#aud-08) | P1 | Тесты (`tray-shim-check` + CI `xvfb-run`) | `AUD-07`, `AUD-11` | [#11](https://github.com/snaplyze/epic-games-fedora/issues/11) | DONE |
 | [AUD-09](#aud-09) | P1 | CI (стоимость `Package` и `Build RPM`) | `AUD-05`, `AUD-06`, `AUD-07` | [#12](https://github.com/snaplyze/epic-games-fedora/issues/12) | OPEN |
 | [AUD-10](#aud-10) | P2 | Данные (`proton.conf` + атомарный `save`) | нет | [#13](https://github.com/snaplyze/epic-games-fedora/issues/13) | OPEN |
-| [AUD-11](#aud-11) | P2 | Продукт + тесты (`tray`, `LD_LIBRARY_PATH`, `launch`) | нет | [#14](https://github.com/snaplyze/epic-games-fedora/issues/14) | OPEN |
+| [AUD-11](#aud-11) | P2 | Продукт + тесты (`tray`, `LD_LIBRARY_PATH`, `launch`) | нет | [#14](https://github.com/snaplyze/epic-games-fedora/issues/14) | DONE |
 | [AUD-12](#aud-12) | P2 | Продукт (`router` `--`, `-f && -x`, `notify-send`) | нет | [#15](https://github.com/snaplyze/epic-games-fedora/issues/15) | DONE |
 | [AUD-13](#aud-13) | P2 | Проверки в рантайме (`parse_status`, `--list`, `apply --status`) | `AUD-01` | [#16](https://github.com/snaplyze/epic-games-fedora/issues/16) | OPEN |
 | [AUD-14](#aud-14) | P2 | Данные (`installations.jsonl`, `catalog-cache.json`) | нет | [#17](https://github.com/snaplyze/epic-games-fedora/issues/17) | OPEN |
@@ -91,7 +91,7 @@
 - **Влияние:** в первой сессии после установки выбор Proton не подключается после скачивания runtime; при автозапуске Epic + in-place обновлении runtime заглушка не восстанавливается; при удалении пакета фоновый `apply --wait` не останавливается.
 - **Результат и решение (S; риски: низкие — уважать ручной `systemctl --user disable`, сохранить POSIX `sh` и без-systemd окружения):** в `epic-games-launch` при наличии `systemctl` и `is-enabled -q epic-games-fedora-proton-hook.path` мягко запускать `.path` (`|| true`); добавить `epic-games-fedora-proton-hook.service` в `%systemd_user_preun`/`%systemd_user_postun`; для автозапуска и in-place обновлений либо добавить лёгкий периодический запуск, либо явно задокументировать ограничение в `README.md`.
 - **Приёмка:** в живой сессии после `dnf install` запуск `epic-games-launch` переводит `.path` в `active (waiting)` и не включает его после `systemctl --user disable`; при `dnf remove` активный `.service` останавливается; `shellcheck -s sh` чист.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-01`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: мягкий `systemctl --user start epic-games-fedora-proton-hook.path` при `is-enabled -q` в `epic-games-launch`, `.service` добавлен в `%systemd_user_preun`/`%postun`, уточнение про автозапуск/in-place в `README.md`; проверка: PASS (`shellcheck -s sh`, 9/9 кейсов в `tests/launch-test.sh`).
 
 #### AUD-03
 **Исправить разбор `umu-database.csv` (RFC 4180 CSV с запятыми в кавычках и CRLF) в `epic-games-proton-router`**
@@ -143,12 +143,13 @@
   - *Путь и нагрузка:* полный прогон `tests/proton-hook-test.sh` (все кейсы хука, роутера, `--wait` и подсказок).
   - *Инварианты:* сохранение всех граничных проверок (включая реальный `setsid` минимум в 1 позитивном кейсе и реальное ожидание `--wait`), отсутствие осиротевших процессов.
   - *Базовый замер (снимок `b3d6e54`):* `real 7.593s`, `user 0.138s`, `sys 0.286s` (94.4% простоя).
-  - *Целевой предел:* цель не задана: нужно решение владельца.
+  - *Целевой предел:* ≤ `2.0s` на полный прогон `tests/proton-hook-test.sh` (≥3.5× ускорение) и 0 простоя `sleep 1`/`sleep 2` (принято с разрешения владельца от 2026-12-05).
+  - *Замер до/после (`7.605s` до `AUD-07` → 5 запусков после):* медиана `1.488s` (`1.474–1.522s`, **5.1× быстрее** при расширении с 20 до 48 проверок).
   - *Способ сравнения:* `time tests/proton-hook-test.sh` (медиана из 5 запусков) до/после в одинаковом окружении.
   - *Что удаляется:* `sed -i` по телу заглушки, 2× `sleep 1`, `sleep 2` + ожидание фиксированного 5с шага, дубль `check()` в тестах, ручная очистка `temp_dir` в `protons.rs`.
 - **Результат и решение (M; риски: низкие — сохранить `shellcheck -s bash tests/*.sh`):** поведенческий тест удаления роутера на копии пары `hook`+`router` с `default=$dw`; синхронный враппер `setsid` для негативных проверок + атомарная запись `notify.log` + уборка фоновых процессов в `trap` + быстрый шаг `--wait` из `AUD-01`; `discover_in` + RAII `TempDir` (`AtomicUsize` + `Drop`) в `protons.rs`; общий `tests/lib.sh`.
 - **Приёмка:** тест отката падает при преднамеренной поломке `proton.epic`; в `proton-hook-test.sh` нет `sed` по заглушке и `sleep 1`/`sleep 2`, замер до/после зафиксирован; `cargo test` проходит при наличии файлов в `/usr/share/steam/compatibilitytools.d` и не оставляет мусор в `/tmp` при panic.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-01`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: поведенческий тест удаления роутера на копии `hook`+`router`, синхронный `setsid` для негативных кейсов + реальный `/usr/bin/setsid` в позитивном, атомарный `notify.log` (`flock`) + `trap` уборки pids, общий `tests/lib.sh`, `discover_in` + RAII `TempDir` (`AtomicUsize` + `Drop`) в `protons.rs`; проверка: PASS (`tests/proton-hook-test.sh` 48/48, медиана `1.488s`; `cargo test` 9/9, `clippy`, `fmt`).
 
 #### AUD-08
 **Стабилизировать `tests/tray-shim-check.sh`, расширить покрытие трея и запустить его в CI под `xvfb-run`**
@@ -158,7 +159,7 @@
 - **Влияние:** регрессии трея или обновление минорной версии `libayatana-appindicator-gtk3` обнаруживаются только вручную на десктопе.
 - **Результат и решение (M; риски: проверить потребность в `dbus-run-session` в контейнере Fedora — `H-12`):** динамический `readlink -f` на `:94`, запись `stderr` в файл с печатью при ошибке/`epic-games-fedora:`, проверки `app_indicator_get_menu`, нового `GtkMenu`, `NULL`, пересборки детей, приоритета локалей и активации `open_chooser` с проверкой `LD_LIBRARY_PATH`; автоподъём `xvfb-run -a` при отсутствии дисплея и включение шага в `package.yml`.
 - **Приёмка:** `tests/tray-shim-check.sh` зелёный в CI под `xvfb-run` и на живом десктопе, проверяет все перечисленные контракты и не зависит от `.so.1.0.0`.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-07` и `AUD-11` (с проверкой `H-12`); неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: динамический `readlink -f`, проверка `stderr`, тесты `get_menu`/`NULL`/нового `GtkMenu`/пересборки детей/локалей/`open_chooser` и `LD_LIBRARY_PATH`, автоподъём `xvfb-run -a` и шаг `Test tray shim` в `package.yml` (`H-12` подтверждена без `dbus-run-session`); проверка: PASS (`tests/tray-shim-check.sh` 12/12 в `podman` `fedora:45`).
 
 #### AUD-09
 **Сократить стоимость CI `Package`: пропуск сборки на doc-only PR, убрать дублирующий прогон при релизе, ускорить `Build RPM` и вынести быстрые проверки в раннюю джобу**
@@ -199,7 +200,7 @@
 - **Влияние и результат:** из `LD_LIBRARY_PATH` вырезается строго `/usr/lib64/epic-games-fedora/tray` (и в `tray`, и в `router`), `epic-games-tray.c` потокобезопасен (`g_once_init`, `dlclose`, `!= NULL`) и сбрасывает `ITEM_KEY` по `"destroy"`, `epic-games-launch` покрыт 4 поведенческими кейсами.
 - **Решение (S–M; риски: низкие):** точечное удаление сегмента трея из `LD_LIBRARY_PATH` в `tray` и в начале `router`; `g_once_init_enter`/`leave`, `dlclose(real)`, проверка `program_invocation_short_name != NULL` и сброс `ITEM_KEY` по `"destroy"` в `tray`; `tests/launch-test.sh` (пустой/непустой `LD_LIBRARY_PATH` без висячего `:`, `"$@"` с пробелами/URI, устойчивость к ошибке hook).
 - **Приёмка:** `proton-hook-test.sh` подтверждает очистку только каталога трея в Proton и `epic-games-proton` (из уведомления); `tests/launch-test.sh` зелёный в `%check`; `tray-shim-check.sh` проверяет пересборку детей `GtkMenu`.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: точечное удаление сегмента трея из `LD_LIBRARY_PATH` в `tray/epic-games-tray.c` и `libexec/epic-games-proton-router`, `g_once_init` + `dlclose` + `!= NULL` + сброс `ITEM_KEY` по `"destroy"`, новый `tests/launch-test.sh` в `%check`; проверка: PASS (`shellcheck`, `launch-test.sh` 9/9, `proton-hook-test.sh` 48/48, `tray-shim-check.sh` 12/12).
 
 #### AUD-12
 **Защитить аргументы (`--`, `-f && -x`, `app_name`) и ограничить жизненный цикл фонового `notify-send` в `libexec/epic-games-proton-router`**

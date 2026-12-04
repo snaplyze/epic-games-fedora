@@ -56,8 +56,9 @@ the launcher itself.
 
 The tray item appears when Epic is started from the app menu or through a
 `com.epicgames.launcher://` link. If Epic is set to start with the system, it
-starts directly and the tray item is missing. In that case open the window by
-right-clicking the Epic entry.
+starts directly and the tray item is missing; in that case open the window by
+right-clicking the Epic entry (this also reconnects Proton selection if Epic
+updated its Proton runtime in place without creating a new runtime directory).
 
 In the window:
 
@@ -155,7 +156,7 @@ The script downloads the official AppImage of the current stable version and
 builds a source archive with vendored crates and the RPM in
 `build/RPMS/x86_64/`.
 
-`%check` runs `tests/proton-hook-test.sh`, the `proton-gui` Rust unit tests
+`%check` runs `tests/proton-hook-test.sh`, `tests/launch-test.sh`, the `proton-gui` Rust unit tests
 (`cargo test --release --offline --locked`) and `desktop-file-validate`. To run
 the full package verification and script lint checks locally:
 
@@ -165,8 +166,8 @@ shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update pack
 shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 ```
 
-The tray item is tested separately on a running desktop:
-`tests/tray-shim-check.sh`.
+The tray item is tested by `tests/tray-shim-check.sh` (runs in CI and headless
+automatically via `xvfb-run`, or directly on a running desktop).
 
 ## Releases
 

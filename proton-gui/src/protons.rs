@@ -75,8 +75,14 @@ fn steam_roots(home: &Path) -> Vec<PathBuf> {
     ]
 }
 
-/// Все каталоги, где могут лежать Proton.
-pub fn search_dirs(home: &Path) -> Vec<PathBuf> {
+fn default_system_dirs() -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/usr/share/steam/compatibilitytools.d"),
+        PathBuf::from("/usr/local/share/steam/compatibilitytools.d"),
+    ]
+}
+
+fn search_dirs_with_system(home: &Path, system_dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for root in steam_roots(home) {
         dirs.push(root.join("compatibilitytools.d"));
@@ -91,15 +97,14 @@ pub fn search_dirs(home: &Path) -> Vec<PathBuf> {
                 .map(|library| library.join("steamapps/common")),
         );
     }
-    dirs.push(PathBuf::from("/usr/share/steam/compatibilitytools.d"));
-    dirs.push(PathBuf::from("/usr/local/share/steam/compatibilitytools.d"));
+    dirs.extend(system_dirs.iter().cloned());
     dirs
 }
 
-pub fn discover(home: &Path) -> Vec<ProtonInstall> {
+pub fn discover_in(home: &Path, system_dirs: &[PathBuf]) -> Vec<ProtonInstall> {
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
-    for dir in search_dirs(home) {
+    for dir in search_dirs_with_system(home, system_dirs) {
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
@@ -121,17 +126,40 @@ pub fn discover(home: &Path) -> Vec<ProtonInstall> {
     found
 }
 
+pub fn discover(home: &Path) -> Vec<ProtonInstall> {
+    discover_in(home, &default_system_dirs())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("epic-games-proton-test-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "epic-games-proton-test-{name}-{}-{seq}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     fn fake_proton(dir: &Path, executable: bool) {
@@ -144,8 +172,10 @@ mod tests {
 
     #[test]
     fn reads_display_name_and_version() {
-        let home = temp_dir("names");
-        let dw = home.join(".local/share/Steam/compatibilitytools.d/DW-Proton Latest");
+        let home = TempDir::new("names");
+        let dw = home
+            .path()
+            .join(".local/share/Steam/compatibilitytools.d/DW-Proton Latest");
         fake_proton(&dw, true);
         fs::write(
             dw.join("compatibilitytool.vdf"),
@@ -154,17 +184,16 @@ mod tests {
         .unwrap();
         fs::write(dw.join("version"), "1777248153 dwproton-10.0-26\n").unwrap();
 
-        let found = discover(&home);
+        let found = discover_in(home.path(), &[]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label(), "DW-Proton Latest (dwproton-10.0-26)");
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn finds_steam_library_protons_and_skips_non_protons() {
-        let home = temp_dir("libraries");
-        let library = home.join("library");
-        let steam = home.join(".local/share/Steam/steamapps");
+        let home = TempDir::new("libraries");
+        let library = home.path().join("library");
+        let steam = home.path().join(".local/share/Steam/steamapps");
         fs::create_dir_all(&steam).unwrap();
         fs::write(
             steam.join("libraryfolders.vdf"),
@@ -181,23 +210,42 @@ mod tests {
         );
         fs::create_dir_all(library.join("steamapps/common/SteamLinuxRuntime_sniper")).unwrap();
 
-        let labels: Vec<String> = discover(&home).iter().map(ProtonInstall::label).collect();
+        let labels: Vec<String> = discover_in(home.path(), &[])
+            .iter()
+            .map(ProtonInstall::label)
+            .collect();
         assert_eq!(labels, vec!["Proton 10.0".to_owned()]);
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn deduplicates_symlinked_steam_roots() {
-        let home = temp_dir("symlinks");
+        let home = TempDir::new("symlinks");
         fake_proton(
-            &home.join(".local/share/Steam/compatibilitytools.d/GE-Proton10-34"),
+            &home
+                .path()
+                .join(".local/share/Steam/compatibilitytools.d/GE-Proton10-34"),
             true,
         );
-        fs::create_dir_all(home.join(".steam")).unwrap();
-        std::os::unix::fs::symlink(home.join(".local/share/Steam"), home.join(".steam/root"))
-            .unwrap();
+        fs::create_dir_all(home.path().join(".steam")).unwrap();
+        std::os::unix::fs::symlink(
+            home.path().join(".local/share/Steam"),
+            home.path().join(".steam/root"),
+        )
+        .unwrap();
 
-        assert_eq!(discover(&home).len(), 1);
-        fs::remove_dir_all(home).unwrap();
+        assert_eq!(discover_in(home.path(), &[]).len(), 1);
+    }
+
+    #[test]
+    fn scans_explicit_system_dirs_without_host_bleed() {
+        let root = TempDir::new("sysdir");
+        let home = root.path().join("home");
+        let sys = root.path().join("sys-compat");
+        fs::create_dir_all(&home).unwrap();
+        fake_proton(&sys.join("System-Proton"), true);
+
+        let found = discover_in(&home, &[sys]);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].label(), "System-Proton");
     }
 }

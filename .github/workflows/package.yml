@@ -129,12 +129,18 @@ jobs:
             squashfs-tools \
             systemd-rpm-macros \
             tar \
+            xorg-x11-server-Xvfb \
             xz
 
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Test tray shim
+        run: |
+          set -euo pipefail
+          xvfb-run -a tests/tray-shim-check.sh
 
       - name: Build RPM
         id: package

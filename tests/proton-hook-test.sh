@@ -5,36 +5,51 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=tests/lib.sh
+source "$repo_root/tests/lib.sh"
+
 hook="$repo_root/libexec/epic-games-proton-hook"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+bg_pids=()
+cleanup() {
+  local pid
+  for pid in "${bg_pids[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
 
 export HOME="$work/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
 export XDG_RUNTIME_DIR="$work/run"
 mkdir -p "$XDG_RUNTIME_DIR"
-unset UMU_ID STORE WAYLAND_DISPLAY DISPLAY STEAM_COMPAT_INSTALL_PATH
+unset UMU_ID STORE WAYLAND_DISPLAY DISPLAY STEAM_COMPAT_INSTALL_PATH LD_LIBRARY_PATH
 # Уведомление на английском, русский проверяется отдельно.
 unset LANGUAGE LC_ALL LC_MESSAGES
 export LANG=C.UTF-8
-# Поддельные notify-send и epic-games-proton для проверки подсказки.
+
+# Поддельные notify-send, timeout, setsid и epic-games-proton для проверки подсказки.
 fake_bin="$work/bin"
 mkdir -p "$fake_bin"
 cat >"$fake_bin/notify-send" <<NOTIFY
 #!/bin/sh
 after_dash=0
+msg=""
 for arg; do
   if [ "\$after_dash" = 1 ]; then
-    printf '%s\n' "\$arg" >>'$work/notify.log'
+    msg=\$arg
     break
   fi
   case \$arg in
     --) after_dash=1 ;;
     -*) ;;
-    *) printf '%s\n' "\$arg" >>'$work/notify.log'; break ;;
+    *) msg=\$arg; break ;;
   esac
 done
+flock '$work/notify.lock' sh -c 'printf "%s\n" "\$1" >>"\$2"' sh "\$msg" '$work/notify.log'
 echo choose
 NOTIFY
 cat >"$fake_bin/timeout" <<TIMEOUT
@@ -42,44 +57,55 @@ cat >"$fake_bin/timeout" <<TIMEOUT
 printf '%s\n' "\$1" >>'$work/timeout.log'
 exec /usr/bin/timeout "\$@"
 TIMEOUT
+# По умолчанию синхронный setsid для детерминированных проверок; в позитивном
+# кейсе подсказки включается настоящий /usr/bin/setsid (FAKE_SETSID_REAL=1).
+cat >"$fake_bin/setsid" <<SETSID
+#!/bin/sh
+if [ "\${FAKE_SETSID_REAL:-0}" = 1 ]; then
+  exec /usr/bin/setsid "\$@"
+fi
+[ "\${1:-}" = -f ] && shift
+exec "\$@"
+SETSID
 cat >"$fake_bin/epic-games-proton" <<OPEN
 #!/bin/sh
-printf '%s\n' "\${EPIC_GAMES_PROTON_ROUTER_ACTIVE:-unset}" >'$work/opened'
+printf '%s|%s\n' "\${EPIC_GAMES_PROTON_ROUTER_ACTIVE:-unset}" "\${LD_LIBRARY_PATH-UNSET}" >'$work/opened.tmp'
+mv -f '$work/opened.tmp' '$work/opened'
 OPEN
-chmod 0755 "$fake_bin/notify-send" "$fake_bin/timeout" "$fake_bin/epic-games-proton"
+chmod 0755 "$fake_bin/notify-send" "$fake_bin/timeout" "$fake_bin/setsid" "$fake_bin/epic-games-proton"
 export PATH="$fake_bin:$PATH"
+
 runtime_root="$HOME/.local/share/com.epicgames.eglv2/compat/runtime"
 app=525aa0efd70f4399b9f64bcd2a5b38c7
 export STEAM_COMPAT_DATA_PATH="$HOME/.local/share/com.epicgames.eglv2/compat/compatdata/$app"
 conf="$XDG_CONFIG_HOME/epic-games-fedora/proton.conf"
 result="$work/result"
-failures=0
 
-check() {
-  local name=$1 expected=$2 actual=$3
-  if [[ $expected == "$actual" ]]; then
-    printf 'ok   %s\n' "$name"
-  else
-    printf 'FAIL %s\n     ожидалось: %s\n     получено:  %s\n' "$name" "$expected" "$actual"
-    failures=$((failures + 1))
-  fi
-}
-
-# Поддельный Proton пишет, кто он, аргументы и UMU_ID/STORE.
+# Поддельный Proton пишет, кто он, аргументы, UMU_ID/STORE и LD_LIBRARY_PATH.
 fake_proton() {
   local dir=$1 name=$2
   mkdir -p "$dir"
   cat >"$dir/proton" <<EOF
 #!/bin/sh
 printf '%s|%s|%s|%s\n' '$name' "\$*" "\${UMU_ID:-}" "\${STORE:-}" > '$result'
+printf '%s\n' "\${LD_LIBRARY_PATH-UNSET}" > '$work/proton.ld'
 EOF
   chmod 0755 "$dir/proton"
 }
 
 run_game() {
-  rm -f "$result"
+  rm -f "$result" "$work/proton.ld"
   "$runtime_root/GE-Proton10-34/proton" waitforexitandrun 'C:\game.exe' -arg
   cat "$result"
+}
+
+wait_for_file() {
+  local tries=100
+  while ((tries--)); do
+    [[ -e $1 ]] && return 0
+    sleep 0.02
+  done
+  return 1
 }
 
 # Epic runtime и два сторонних Proton.
@@ -121,6 +147,16 @@ printf 'default=/nonexistent/proton\n' >"$conf"
 check "пропавший Proton: откат на Epic" "epic-ge|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
 check "откат записан в лог" "yes" "$(grep -q '/nonexistent/proton/proton not found' "$XDG_STATE_HOME/epic-games-fedora/proton.log" && echo yes)"
 
+# AUD-11: роутер вырезает строго каталог трея из LD_LIBRARY_PATH, сохраняя остальные пути.
+printf 'default=%s\n' "$dw" >"$conf"
+LD_LIBRARY_PATH="/usr/lib64/epic-games-fedora/tray:/opt/user/lib" run_game >/dev/null
+check "в стороннем Proton убран только каталог трея" "/opt/user/lib" "$(cat "$work/proton.ld")"
+LD_LIBRARY_PATH="/usr/lib64/epic-games-fedora/tray" run_game >/dev/null
+check "в стороннем Proton одиночный каталог трея снят полностью" "UNSET" "$(cat "$work/proton.ld")"
+rm -f "$conf"
+LD_LIBRARY_PATH="/opt/pre space:/usr/lib64/epic-games-fedora/tray//:/opt/glob*" run_game >/dev/null
+check "в Proton от Epic убран только каталог трея с // при пробеле и *" "/opt/pre space:/opt/glob*" "$(cat "$work/proton.ld")"
+
 # Epic заново распаковал Proton поверх заглушки.
 fake_proton "$runtime_root/GE-Proton10-34" epic-ge-new
 "$hook" apply >/dev/null
@@ -128,11 +164,22 @@ check "новый оригинал Epic подхвачен" "yes" "$(grep -q epi
 rm -f "$conf"
 check "повторный apply не ломает запуск" "epic-ge-new|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
 
-# Пакет удалён: роутера нет, заглушка запускает proton.epic.
-sed -i "s|^router='.*'$|router='$work/missing-router'|" "$runtime_root/GE-Proton10-34/proton"
-check "без роутера запускается proton.epic" "epic-ge-new|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
+# AUD-07: поведенческий тест удаления пакета/роутера на копии пары hook+router при default=$dw.
+alt_libexec="$work/alt-libexec"
+mkdir -p "$alt_libexec"
+cp "$repo_root/libexec/epic-games-proton-hook" "$repo_root/libexec/epic-games-proton-router" "$alt_libexec/"
+chmod 0755 "$alt_libexec/epic-games-proton-hook" "$alt_libexec/epic-games-proton-router"
+printf 'default=%s\n' "$dw" >"$conf"
+"$alt_libexec/epic-games-proton-hook" apply >/dev/null
+check "с альтернативным роутером при default=DW запускается DW" \
+  "dw|waitforexitandrun C:\\game.exe -arg|umu-825cd0b5286c404289d456d47561cc1a|egs" "$(run_game)"
+rm -f "$alt_libexec/epic-games-proton-router"
+check "после удаления роутера заглушка откатывается на proton.epic" \
+  "epic-ge-new|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
 "$hook" apply >/dev/null
-check "apply восстанавливает путь роутера" "yes" "$(grep -qF "router='$repo_root/libexec/epic-games-proton-router'" "$runtime_root/GE-Proton10-34/proton" && echo yes)"
+check "apply восстанавливает путь роутера и выбор DW" \
+  "dw|waitforexitandrun C:\\game.exe -arg|umu-825cd0b5286c404289d456d47561cc1a|egs" "$(run_game)"
+rm -f "$conf"
 
 # Перенос обёртки epic-dw-proton.
 legacy="$runtime_root/GE-Proton9-1"
@@ -144,43 +191,38 @@ echo "1 GE-Proton9-1" >"$legacy/version"
 "$hook" apply >/dev/null
 check "обёртка epic-dw-proton перенесена" "yes" "$(grep -q epic-ge9 "$legacy/proton.epic" && [[ ! -e $legacy/proton.ge-orig ]] && echo yes)"
 
-# --wait дожидается распаковки.
-(sleep 2; echo "1 GE-Proton11-1" >"$runtime_root/GE-Proton11-1/version") &
-timeout 60 "$hook" apply --wait >/dev/null
-wait
+# --wait дожидается распаковки (быстрый backoff из AUD-01, без долгого sleep).
+(sleep 0.1; echo "1 GE-Proton11-1" >"$runtime_root/GE-Proton11-1/version") &
+bg_pids+=("$!")
+/usr/bin/timeout 15 "$hook" apply --wait >/dev/null
+wait "${bg_pids[-1]}"
+bg_pids=()
 check "--wait дождался runtime" "$(printf 'GE-Proton10-34\tactive\nGE-Proton11-1\tactive\nGE-Proton9-1\tactive')" "$("$hook" status)"
 
-# Подсказка о выборе Proton: один раз на игру и только без своего выбора.
-wait_for_file() {
-  local tries=50
-  while ((tries--)); do
-    [[ -e $1 ]] && return 0
-    sleep 0.1
-  done
-  return 1
-}
+# Подсказка о выборе Proton: реальный setsid в позитивном кейсе + синхронный setsid для негативных.
 export WAYLAND_DISPLAY=test-display
 export STEAM_COMPAT_INSTALL_PATH=/games/ZenlessZoneZero
 rm -f "$conf" "$work/notify.log" "$work/opened"
 rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
-run_game >/dev/null
+FAKE_SETSID_REAL=1 LD_LIBRARY_PATH="/usr/lib64/epic-games-fedora/tray:/opt/keep" run_game >/dev/null
 wait_for_file "$work/opened" || true
-check "подсказка при первом запуске" "ZenlessZoneZero is running on Epic's GE-Proton" "$(cat "$work/notify.log" 2>/dev/null)"
-check "кнопка в подсказке открывает окно без флага рекурсии" "unset" "$(cat "$work/opened" 2>/dev/null)"
+check "подсказка при первом запуске (реальный setsid)" "ZenlessZoneZero is running on Epic's GE-Proton" "$(cat "$work/notify.log" 2>/dev/null)"
+check "кнопка в подсказке открывает окно без флага рекурсии и без каталога трея" "unset|/opt/keep" "$(cat "$work/opened" 2>/dev/null)"
+
+# Негативные проверки подсказки выполняются с синхронным setsid без sleep.
 rm -f "$work/notify.log"
 run_game >/dev/null
-sleep 1
 check "второй запуск без подсказки" "" "$(cat "$work/notify.log" 2>/dev/null)"
+
 printf 'default=%s\n' "$dw" >"$conf"
 rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
 (export LANG=ru_RU.UTF-8; run_game >/dev/null)
-wait_for_file "$work/notify.log" || true
 check "подсказка по-русски называет Proton по умолчанию" "ZenlessZoneZero запущена через DW-Proton Latest" "$(cat "$work/notify.log" 2>/dev/null)"
+
 rm -f "$work/notify.log"
 printf 'game.%s=%s\n' "$app" "$dw" >"$conf"
 rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
 run_game >/dev/null
-sleep 1
 check "свой Proton у игры: без подсказки" "" "$(cat "$work/notify.log" 2>/dev/null)"
 unset WAYLAND_DISPLAY STEAM_COMPAT_INSTALL_PATH
 
@@ -193,10 +235,12 @@ race_rc=0
 for _ in $(seq 1 10); do
   "$hook" apply >/dev/null 2>&1 &
   race_pids+=("$!")
+  bg_pids+=("$!")
 done
 for pid in "${race_pids[@]}"; do
   wait "$pid" || race_rc=1
 done
+bg_pids=()
 check "10 параллельных apply завершились без ошибок" "0" "$race_rc"
 check "после гонки proton.epic содержит оригинал, а не заглушку" "yes" \
   "$(grep -q epic-race "$race_dir/proton.epic" && ! grep -q '# epic-games-fedora proton stub' "$race_dir/proton.epic" && echo yes)"
@@ -243,8 +287,9 @@ mkdir -p "$sym_dir"
 ln -s "$sym_target" "$sym_dir/proton"
 echo "1 GE-Proton-Symlink" >"$sym_dir/version"
 "$hook" apply >/dev/null 2>&1
+sym_status=$("$hook" status)
 check "симлинк proton не перезаписывается и не активируется" "yes" \
-  "$([[ -L $sym_dir/proton ]] && grep -q untouched "$sym_target" && ! "$hook" status | grep -qxF "$(printf 'GE-Proton-Symlink\tactive')" && echo yes)"
+  "$([[ -L $sym_dir/proton ]] && grep -q untouched "$sym_target" && ! grep -qxF "$(printf 'GE-Proton-Symlink\tactive')" <<<"$sym_status" && echo yes)"
 rm -rf "$sym_dir"
 
 noexec_dir="$runtime_root/GE-Proton-NoExec"
@@ -301,39 +346,31 @@ export WAYLAND_DISPLAY=test-display
 rm -f "$conf" "$work/notify.log" "$work/opened" "$work/timeout.log"
 rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
 
-# Служебный глагол getcompatpath не тратит подсказку.
 STEAM_COMPAT_INSTALL_PATH=/games/TestGame "$runtime_root/GE-Proton10-34/proton" getcompatpath >/dev/null
 check "служебный глагол getcompatpath не создаёт hint-shown" "no" \
   "$([[ -e $XDG_STATE_HOME/epic-games-fedora/hint-shown/$app ]] && echo yes || echo no)"
 
-# Невалидный app_name (unknown) не тратит подсказку.
 (unset STEAM_COMPAT_DATA_PATH; STEAM_COMPAT_INSTALL_PATH=/games/TestGame run_game >/dev/null)
 check "unknown app_name не создаёт hint-shown/unknown" "no" \
   "$([[ -e $XDG_STATE_HOME/epic-games-fedora/hint-shown/unknown ]] && echo yes || echo no)"
 
-# Игра с именем -u=critical (начинается с -) передаётся в notify-send после -- и через timeout.
 STEAM_COMPAT_INSTALL_PATH='/games/-u=critical' run_game >/dev/null
-wait_for_file "$work/notify.log" || true
 check "имя игры -u=critical не трактуется как опция notify-send" "-u=critical is running on Epic's GE-Proton" \
   "$(cat "$work/notify.log" 2>/dev/null)"
 check "notify-send запущен через timeout" "120" "$(head -n 1 "$work/timeout.log" 2>/dev/null)"
 
-# Параллельный старт одной игры даёт ровно 1 уведомление.
+# Параллельный старт одной игры даёт ровно 1 уведомление (с синхронным setsid без sleep-ожидания).
 rm -f "$work/notify.log" "$work/opened"
 rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
 p_pids=()
 for _ in $(seq 1 5); do
   STEAM_COMPAT_INSTALL_PATH=/games/ParallelGame "$runtime_root/GE-Proton10-34/proton" waitforexitandrun 'C:\p.exe' >/dev/null &
   p_pids+=("$!")
+  bg_pids+=("$!")
 done
 for pid in "${p_pids[@]}"; do wait "$pid"; done
-wait_for_file "$work/notify.log" || true
-sleep 0.3
+bg_pids=()
 check "5 параллельных стартов дают ровно 1 подсказку" "1" "$(wc -l <"$work/notify.log" 2>/dev/null || echo 0)"
 unset WAYLAND_DISPLAY STEAM_COMPAT_INSTALL_PATH
 
-if ((failures)); then
-  echo "Провалено проверок: $failures" >&2
-  exit 1
-fi
-echo "Все проверки пройдены."
+finish_checks
