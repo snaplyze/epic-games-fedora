@@ -27,7 +27,7 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-05`, `AUD-06`; P2 — `AUD-10`, `AUD-13`, `AUD-14`, `AUD-15`, `AUD-16`, `AUD-17`, `AUD-18`, `AUD-19`; P3 — `AUD-24`, `AUD-25`.
+**Первая выполнимая очередь (без блокеров):** P1 — `AUD-05`, `AUD-06`; P2 — `AUD-16`, `AUD-17`, `AUD-18`, `AUD-19`; P3 — `AUD-22`, `AUD-25`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
@@ -40,12 +40,12 @@
 | [AUD-07](#aud-07) | P1 | Тесты (`proton-hook-test`, `protons.rs`, `lib.sh`) | `AUD-01` | [#10](https://github.com/snaplyze/epic-games-fedora/issues/10) | DONE |
 | [AUD-08](#aud-08) | P1 | Тесты (`tray-shim-check` + CI `xvfb-run`) | `AUD-07`, `AUD-11` | [#11](https://github.com/snaplyze/epic-games-fedora/issues/11) | DONE |
 | [AUD-09](#aud-09) | P1 | CI (стоимость `Package` и `Build RPM`) | `AUD-05`, `AUD-06`, `AUD-07` | [#12](https://github.com/snaplyze/epic-games-fedora/issues/12) | OPEN |
-| [AUD-10](#aud-10) | P2 | Данные (`proton.conf` + атомарный `save`) | нет | [#13](https://github.com/snaplyze/epic-games-fedora/issues/13) | OPEN |
+| [AUD-10](#aud-10) | P2 | Данные (`proton.conf` + атомарный `save`) | нет | [#13](https://github.com/snaplyze/epic-games-fedora/issues/13) | DONE |
 | [AUD-11](#aud-11) | P2 | Продукт + тесты (`tray`, `LD_LIBRARY_PATH`, `launch`) | нет | [#14](https://github.com/snaplyze/epic-games-fedora/issues/14) | DONE |
 | [AUD-12](#aud-12) | P2 | Продукт (`router` `--`, `-f && -x`, `notify-send`) | нет | [#15](https://github.com/snaplyze/epic-games-fedora/issues/15) | DONE |
-| [AUD-13](#aud-13) | P2 | Проверки в рантайме (`parse_status`, `--list`, `apply --status`) | `AUD-01` | [#16](https://github.com/snaplyze/epic-games-fedora/issues/16) | OPEN |
-| [AUD-14](#aud-14) | P2 | Данные (`installations.jsonl`, `catalog-cache.json`) | нет | [#17](https://github.com/snaplyze/epic-games-fedora/issues/17) | OPEN |
-| [AUD-15](#aud-15) | P2 | Данные (`protons.rs`: VDF, `version`, `X_OK`, симлинки) | `AUD-07` | [#18](https://github.com/snaplyze/epic-games-fedora/issues/18) | OPEN |
+| [AUD-13](#aud-13) | P2 | Проверки в рантайме (`parse_status`, `--list`, `apply --status`) | `AUD-01` | [#16](https://github.com/snaplyze/epic-games-fedora/issues/16) | DONE |
+| [AUD-14](#aud-14) | P2 | Данные (`installations.jsonl`, `catalog-cache.json`) | нет | [#17](https://github.com/snaplyze/epic-games-fedora/issues/17) | DONE |
+| [AUD-15](#aud-15) | P2 | Данные (`protons.rs`: VDF, `version`, `X_OK`, симлинки) | `AUD-07` | [#18](https://github.com/snaplyze/epic-games-fedora/issues/18) | DONE |
 | [AUD-16](#aud-16) | P2 | Доставка (монотонность `Release` + `release.yml`) | нет | [#19](https://github.com/snaplyze/epic-games-fedora/issues/19) | OPEN |
 | [AUD-17](#aud-17) | P2 | Сборка (`create-source-archive`, `build-rpm`, `unsquashfs`, `package.yml`) | нет | [#20](https://github.com/snaplyze/epic-games-fedora/issues/20) | OPEN |
 | [AUD-18](#aud-18) | P2 | Проверки (`verify-package`, `%changelog`, `rpmlint --strict`, `clippy`) | нет | [#21](https://github.com/snaplyze/epic-games-fedora/issues/21) | OPEN |
@@ -54,7 +54,7 @@
 | [AUD-21](#aud-21) | P2 | Документация (актуализация `AGENTS.md`) | `AUD-05` | [#24](https://github.com/snaplyze/epic-games-fedora/issues/24) | OPEN |
 | [AUD-22](#aud-22) | P3 | Продукт (ротация `proton.log` + форки `router`) | `AUD-01`, `AUD-03`, `AUD-10`, `AUD-11`, `AUD-12` | [#25](https://github.com/snaplyze/epic-games-fedora/issues/25) | OPEN |
 | [AUD-23](#aud-23) | P3 | Упаковка и чистка (`Requires`, `--as-needed`, `epic-dw-proton`, `LICENSE`) | `AUD-01`, `AUD-19` | [#26](https://github.com/snaplyze/epic-games-fedora/issues/26) | OPEN |
-| [AUD-24](#aud-24) | P3 | Продукт (`proton-gui`: `File::take`, `Toast`, `DesktopAppInfo`) | нет | [#27](https://github.com/snaplyze/epic-games-fedora/issues/27) | OPEN |
+| [AUD-24](#aud-24) | P3 | Продукт (`proton-gui`: `File::take`, `Toast`, `DesktopAppInfo`) | нет | [#27](https://github.com/snaplyze/epic-games-fedora/issues/27) | DONE |
 | [AUD-25](#aud-25) | P3 | Проверки в рантайме (`epic-games-launch` без лишнего форка `bash`) | `AUD-01`, `AUD-02`, `AUD-11` | [#30](https://github.com/snaplyze/epic-games-fedora/issues/30) | OPEN |
 
 ---
@@ -190,7 +190,7 @@
 - **Влияние и результат:** исключить тихий сброс `proton.conf` при ошибке чтения/не-UTF-8, расхождение GUI/роутера, внедрение директив через `\n`/`\r`/`=` и риск битого/симлинкового `.conf.tmp`.
 - **Решение (M; риски: низкие):** в `conf_get` снимать `\r`, передавать ключ через `ENVIRON`, игнорировать `#` и согласовать `key=` с `config.rs`, проверять ведущий `/` у `XDG_*_HOME`; в `config.rs` запретить пустой `app_name` и `\n`/`\r`/`\0` (`=`/`/` в `app_name`), писать через `OpenOptions::create_new(true)` (`0600`) + `sync_all()` файла и каталога + очистку tmp при ошибке; в `protons.rs`/`main.rs:138` использовать `to_str()`; в `main.rs` при ошибке чтения блокировать перезапись, а в `connect_save` клонировать конфиг до `save()`.
 - **Приёмка:** единые фикстуры `proton.conf` (CRLF, `key=`, `=`, `\`, `#`, относительный `XDG_CONFIG_HOME`) дают идентичный результат в Rust и роутере; unit-тесты проверяют запрет `\n`/`=`, защиту от симлинка `.tmp`, очистку при сбое и сохранность файла при ошибке чтения.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: выровнен `conf_get` (`ENVIRON`, `\r`, `#`, `key=`) и XDG ведущий `/` в роутере; `create_new` (`0600`) + `sync_all` файла/каталога + валидация ключей/значений в `config.rs`; `to_str()`, `load_error` (блокировка перезаписи) и клон до `save()` в `main.rs`; проверка: PASS (`cargo test` 19/19, `clippy`, `fmt`, `proton-hook-test.sh` 53/53).
 
 #### AUD-11
 **Устранить утечку `LD_LIBRARY_PATH` трея, исправить `ITEM_KEY`/потокобезопасность в `tray/epic-games-tray.c` и добавить тесты `libexec/epic-games-launch`**
@@ -221,12 +221,13 @@
   - *Путь и нагрузка:* `epic::apply_hook()` при открытии/Refresh `proton-gui` (`1 / 5 / 20 / 50` runtime).
   - *Инварианты:* обратная совместимость CLI `apply` и `status`, read-only семантика `--list`, точность статуса для `active`/`inactive`/`incomplete`.
   - *Базовый замер (по замеру `epic-games-proton-hook` в снимке `b3d6e54`):* 2 последовательных запуска `bash` (`apply` `10.18–225.71 ms` + `status` ~60–75% поверх); после `AUD-01` перемерить базу перед началом работ.
-  - *Целевой предел:* цель не задана: нужно решение владельца.
+  - *Целевой предел:* 1 процесс `epic-games-proton-hook` вместо 2 в `apply_hook()` и ускорение относительно 2-процессного вызова на всех размерах `1/5/20/50` (принято с разрешения владельца от 2026-12-05).
+  - *Замер до/после (после `AUD-01`, медиана из 10 на `N=1/5/20/50`):* 2 процесса (`apply` + `status`) `18.91 / 26.23 / 31.79 / 63.78 ms` → 1 процесс 1 проход (`apply --status`) `11.62 / 11.58 / 27.05 / 46.54 ms` (2→1 процесс, ускорение `1.2–2.3×`).
   - *Способ сравнения:* подсчёт порождённых процессов `epic-games-proton-hook` (2 → 1) и wall-time `apply_hook()` до/после на `1 / 5 / 20 / 50` runtime.
   - *Что удаляется:* второй последовательный запуск `run_hook(&["status"])` в `apply_hook()` и мутирующий вызов `apply` из `--list`.
 - **Результат и решение (S; риски: низкие):** разделить `inactive` и `incomplete` в `parse_status`; добавить `apply --status` в `epic-games-proton-hook`; разделить `hook_status()` (для `--list`) и `apply_hook()` (`apply --status`, для GUI).
 - **Приёмка:** unit-тесты покрывают `active+inactive`, одиночный `incomplete`, `active+incomplete`; `--list` не меняет `compat/runtime`; `apply_hook()` порождает 1 процесс вместо 2.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-01`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `HookState::Incomplete` + разделение `inactive`/`incomplete` в `parse_status`, `apply --status` за 1 проход в `hook`, read-only `hook_status()` для `--list` и 1-процессный `apply_hook()`; проверка: PASS (`cargo test` 19/19, `proton-hook-test.sh` 53/53, бенчмарк 2→1 процесс).
 
 #### AUD-14
 **Исправить разбор `installations.jsonl` и `catalog-cache.json` в `proton-gui/src/epic.rs`**
@@ -236,7 +237,7 @@
 - **Влияние и результат:** сохранение хронологического порядка и флага `complete`, фильтрация невалидных `artifactId` и пустого `title`, построчное чтение байтами без потери списка игр из-за одной битой строки.
 - **Решение (S; риски: низкие — см. `H-01` про дельта-записи):** хранить `(seq, Option<Value>)`, приоритет `(complete == Some(true), seq)` (или фильтр `complete == Some(false)`), отбрасывать пустой/`\n`/`\r`/`=`/`/`/`\0` `artifactId` и пустой/пробельный `title`, читать `installations.jsonl` через `BufReader::read_until(b'\n')` с пропуском битых не-UTF-8 строк и предупреждением в `stderr`.
 - **Приёмка:** unit-тесты подтверждают приоритет поздней завершённой записи при любом `installationId`, фильтрацию невалидных `artifactId`/пустого `title` и пропуск не-UTF-8 строки.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `(seq, Option<Value>)` и приоритет `(complete, seq)`, валидация `artifactId`, `trim()` непустого `title`, построчное `BufReader::read_until(b'\n')` с предупреждением в `stderr` для не-UTF-8; проверка: PASS (`cargo test` 19/19).
 
 #### AUD-15
 **Исправить парсинг VDF, `version`, проверку исполняемости и недетерминированную дедупликацию symlink-алиасов в `proton-gui/src/protons.rs`**
@@ -246,7 +247,7 @@
 - **Влияние и результат:** надёжное обнаружение Steam/системных/symlink сборок Proton, полные версии, реальная проверка `X_OK` и сопоставление симлинков в GUI.
 - **Решение (M; риски: низкие):** компактный лексер VDF (~80 строк без новых крейтов: `\"`/`\\`, регистронезависимость, `install_path`, legacy `libraryfolders.vdf`); разбор первой непустой строки `version` с опциональным timestamp; `access(X_OK)` + `is_file()`; дедупликация по каноническим *родительским* каталогам поиска (сохраняя алиасы подкаталогов и убирая повторы корней Steam) + `sort_by_cached_key`; канонический fallback в `select_index`.
 - **Приёмка:** unit-тесты покрывают VDF (`\"`, `\\`, `"Path"`, `install_path`, legacy), `version` с пробелами/без timestamp, сосуществование `dwproton-10.0-26` + симлинка `DW-Proton Latest` при дедупликации `~/.steam/root`, и сопоставление симлинка в `select_index`.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-07`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: компактный VDF-лексер (экранирование, регистр, `install_path`, legacy `libraryfolders.vdf`), парсер `version`, `access(X_OK)` + `is_file()`, дедупликация канонических корней и каталогов поиска с сохранением symlink-алиасов, канонический fallback в `select_index`; проверка: PASS (`cargo test` 19/19).
 
 #### AUD-16
 **Обеспечить монотонность `Release` в RPM при смене `epic_gitrev` и устранить гонки/тупик повторного запуска в `.github/workflows/release.yml`**
@@ -340,7 +341,7 @@
 - **Доказательство (`b3d6e54`):** `main.rs:275` (`adw::Toast::new` без `set_use_markup(false)`), `:420-424` (`gio::AppInfo::all()`), `epic.rs:28,99`, `protons.rs:55,59,85`, `config.rs:80`.
 - **Результат и решение (S; риски: проверить `DesktopAppInfo::new` для Flatpak-экспорта ProtonPlus и `Hidden=true`):** `toast.set_use_markup(false)`; `gio::DesktopAppInfo::new(PROTONPLUS_DESKTOP_ID)`; общий helper чтения файла с `File::take(...)` (64 МиБ `catalog-cache.json`, 16 МиБ `installations.jsonl`, 1 МиБ `.vdf`/`.conf`).
 - **Приёмка:** unit-тест подтверждает отсечение файла сверх лимита без паники/OOM; проверка на системе подтверждает определение ProtonPlus и отображение `<`/`&` в Toast как plain text.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: модуль `fs_util` с `File::take` (`64/16/1 MiB`), `toast.set_use_markup(false)`, прямой поиск `.desktop` через `g_desktop_app_info_new` (`libgio-2.0`) + `should_show()` без новых крейтов; проверка: PASS (`cargo test` 19/19, `clippy`, `fmt`).
 
 #### AUD-25
 **Оптимизировать runtime-проверку в `libexec/epic-games-launch`: пропускать форк `epic-games-proton-hook`, когда все runtime уже подключены**

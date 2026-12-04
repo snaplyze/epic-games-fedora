@@ -373,4 +373,37 @@ bg_pids=()
 check "5 параллельных стартов дают ровно 1 подсказку" "1" "$(wc -l <"$work/notify.log" 2>/dev/null || echo 0)"
 unset WAYLAND_DISPLAY STEAM_COMPAT_INSTALL_PATH
 
+# --- AUD-10: контракт proton.conf (CRLF, key=, =, \, #, default=default, относительный XDG_CONFIG_HOME) ---
+eq_proton="$work/protons/Proton=Custom\\Path"
+fake_proton "$eq_proton" eq-proton
+printf '# comment\r\ndefault=%s\r\ndefault=\r\ndefault=default\r\ngame.%s=%s\r\ngame.%s=\r\n' \
+  "$dw" "$app" "$eq_proton" "$app" >"$conf"
+check "proton.conf: CRLF, пустое key=, default=default, '=' и '\\' в пути" \
+  "eq-proton|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
+
+printf 'default=%s\r\ndefault=default\r\n# game.%s=epic\r\n' "$dw" "$app" >"$conf"
+check "proton.conf: комментарии, CRLF и игнорирование default=default" \
+  "dw|waitforexitandrun C:\\game.exe -arg|umu-825cd0b5286c404289d456d47561cc1a|egs" "$(run_game)"
+
+check "относительный XDG_CONFIG_HOME игнорируется (используется HOME/.config)" \
+  "dw|waitforexitandrun C:\\game.exe -arg|umu-825cd0b5286c404289d456d47561cc1a|egs" \
+  "$(XDG_CONFIG_HOME="relative/dir" run_game)"
+
+# --- AUD-13: apply --status возвращает чистый формат status за один вызов и совпадает со status ---
+rm -f "$conf"
+status_dir="$runtime_root/GE-Proton-ApplyStatus"
+fake_proton "$status_dir" epic-as
+echo "1 GE-Proton-ApplyStatus" >"$status_dir/version"
+inact_sym_dir="$runtime_root/GE-Proton-SymEpic"
+fake_proton "$inact_sym_dir" epic-se
+echo "1 GE-Proton-SymEpic" >"$inact_sym_dir/version"
+ln -s /nonexistent "$inact_sym_dir/proton.epic"
+apply_status_out=$("$hook" apply --status 2>/dev/null)
+pure_status_out=$("$hook" status)
+check "apply --status активирует новый runtime и выводит чистый status" "yes" \
+  "$(grep -qxF "$(printf 'GE-Proton-ApplyStatus\tactive')" <<<"$apply_status_out" && ! grep -q 'Proton selection installed' <<<"$apply_status_out" && echo yes)"
+check "apply --status совпадает со status (включая inactive на симлинке proton.epic)" \
+  "$pure_status_out" "$apply_status_out"
+rm -rf "$status_dir" "$inact_sym_dir"
+
 finish_checks

@@ -5,11 +5,13 @@
 
 mod config;
 mod epic;
+mod fs_util;
 mod i18n;
 mod protons;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -35,19 +37,27 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
-/// `epic-games-proton --list`: то же, что видно в окне, текстом (для диагностики).
+/// `epic-games-proton --list`: read-only диагностический вывод без модификации runtime.
 fn print_list() {
     use std::fmt::Write as _;
     use std::io::Write as _;
 
     let home = glib::home_dir();
-    let status = match epic::apply_hook() {
+    let status = match epic::hook_status() {
         HookState::Active(runtimes) => {
             let runtimes = runtimes.join(", ");
             if russian() {
                 format!("работает ({runtimes})")
             } else {
                 format!("active ({runtimes})")
+            }
+        }
+        HookState::Incomplete(runtimes) => {
+            let runtimes = runtimes.join(", ");
+            if russian() {
+                format!("распаковывается ({runtimes})")
+            } else {
+                format!("unpacking ({runtimes})")
             }
         }
         HookState::NoRuntime => tr(
@@ -63,7 +73,17 @@ fn print_list() {
             }
         }
     };
-    let config = ProtonConfig::load(&ProtonConfig::path()).unwrap_or_default();
+    let config_path = ProtonConfig::path();
+    let config = match ProtonConfig::load(&config_path) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!(
+                "epic-games-proton: could not read {}: {error}",
+                config_path.display()
+            );
+            ProtonConfig::default()
+        }
+    };
     let mut text = String::new();
     let _ = writeln!(
         text,
@@ -95,8 +115,47 @@ fn print_list() {
 struct State {
     config_path: PathBuf,
     config: ProtonConfig,
+    /// Если исходный proton.conf не удалось прочитать, запрещаем перезапись.
+    load_error: Option<String>,
     /// app_name -> название игры, для комментариев в proton.conf.
     titles: BTreeMap<String, String>,
+}
+
+impl State {
+    fn apply_and_save(
+        &mut self,
+        value: String,
+        apply: impl Fn(&mut ProtonConfig, String),
+    ) -> String {
+        if let Some(load_error) = &self.load_error {
+            let path = self.config_path.display();
+            return if russian() {
+                format!("Сохранение заблокировано: не удалось прочитать {path}: {load_error}")
+            } else {
+                format!("Saving blocked: could not read {path}: {load_error}")
+            };
+        }
+        let mut next = self.config.clone();
+        apply(&mut next, value);
+        match next.save(&self.config_path, &self.titles) {
+            Ok(()) => {
+                self.config = next;
+                tr(
+                    "Saved. The choice applies the next time the game starts.",
+                    "Сохранено. Выбор заработает при следующем запуске игры.",
+                )
+                .to_owned()
+            }
+            Err(error) => {
+                let path = self.config_path.display();
+                if russian() {
+                    format!("Не удалось сохранить {path}: {error}")
+                } else {
+                    format!("Could not save {path}: {error}")
+                }
+            }
+        }
+    }
 }
 
 /// Вариант выпадающего списка: значение для proton.conf, название и версия.
@@ -130,19 +189,32 @@ fn proton_choices(installs: &[ProtonInstall], epic_detail: Option<&str>) -> Vec<
         tr("Epic's GE-Proton", "GE-Proton от Epic"),
         epic_detail,
     )];
-    choices.extend(installs.iter().map(|install| {
+    choices.extend(installs.iter().filter_map(|install| {
+        let dir = install.dir.to_str()?;
         let detail = install
             .version
             .as_deref()
             .filter(|version| *version != install.name);
-        Choice::new(&install.dir.to_string_lossy(), &install.name, detail)
+        Some(Choice::new(dir, &install.name, detail))
     }));
     choices
 }
 
 /// Индекс текущего значения. Если выбранного Proton больше нет, он остаётся в списке с пометкой.
 fn select_index(choices: &mut Vec<Choice>, value: &str) -> u32 {
-    let index = match choices.iter().position(|choice| choice.value == value) {
+    let exact = choices.iter().position(|choice| choice.value == value);
+    let canonical_match = if exact.is_none() && value.starts_with('/') {
+        fs::canonicalize(value).ok().and_then(|target| {
+            choices.iter().position(|choice| {
+                choice.value.starts_with('/')
+                    && fs::canonicalize(&choice.value).ok().as_ref() == Some(&target)
+            })
+        })
+    } else {
+        None
+    };
+
+    let index = match exact.or(canonical_match) {
         Some(index) => index,
         None => {
             choices.push(Choice::new(
@@ -255,31 +327,17 @@ fn connect_save(
             return;
         };
         let mut state = state.borrow_mut();
-        apply(&mut state.config, value.clone());
-        let message = match state.config.save(&state.config_path, &state.titles) {
-            Ok(()) => tr(
-                "Saved. The choice applies the next time the game starts.",
-                "Сохранено. Выбор заработает при следующем запуске игры.",
-            )
-            .to_owned(),
-            Err(error) => {
-                let path = state.config_path.display();
-                if russian() {
-                    format!("Не удалось сохранить {path}: {error}")
-                } else {
-                    format!("Could not save {path}: {error}")
-                }
-            }
-        };
+        let message = state.apply_and_save(value.clone(), &apply);
         if let Some(toasts) = toasts.upgrade() {
             let toast = adw::Toast::new(&message);
+            toast.set_use_markup(false);
             toast.set_timeout(3);
             toasts.add_toast(toast);
         }
     });
 }
 
-fn status_group(hook: &HookState) -> adw::PreferencesGroup {
+fn status_group(hook: &HookState, load_error: Option<&str>) -> adw::PreferencesGroup {
     let (title, subtitle, icon) = match hook {
         HookState::Active(runtimes) => {
             let runtimes = runtimes.join(", ");
@@ -291,6 +349,18 @@ fn status_group(hook: &HookState) -> adw::PreferencesGroup {
                     format!("Epic runs games with the Proton chosen below. Epic's Proton: {runtimes}.")
                 },
                 "emblem-ok-symbolic",
+            )
+        }
+        HookState::Incomplete(runtimes) => {
+            let runtimes = runtimes.join(", ");
+            (
+                tr("Epic is unpacking its Proton", "Epic распаковывает свой Proton"),
+                if russian() {
+                    format!("Дождитесь окончания распаковки ({runtimes}) и нажмите «Обновить».")
+                } else {
+                    format!("Wait until unpacking finishes ({runtimes}) and press Refresh.")
+                },
+                "dialog-information-symbolic",
             )
         }
         HookState::NoRuntime => (
@@ -325,6 +395,25 @@ fn status_group(hook: &HookState) -> adw::PreferencesGroup {
         .title(tr("Status", "Состояние"))
         .build();
     group.add(&row);
+
+    if let Some(error) = load_error {
+        let warn_subtitle = if russian() {
+            format!("Файл настроек не перезаписывается, чтобы не потерять данные: {error}")
+        } else {
+            format!("The config file will not be overwritten to avoid data loss: {error}")
+        };
+        let warn = adw::ActionRow::builder()
+            .title(tr(
+                "Could not read proton.conf",
+                "Не удалось прочитать proton.conf",
+            ))
+            .subtitle(warn_subtitle.as_str())
+            .use_markup(false)
+            .build();
+        warn.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        group.add(&warn);
+    }
+
     group
 }
 
@@ -343,7 +432,7 @@ fn default_group(
     );
     let values = choices.into_iter().map(|choice| choice.value).collect();
     connect_save(&row, values, state.clone(), toasts, |config, value| {
-        config.default = value
+        config.default = value;
     });
 
     let group = adw::PreferencesGroup::builder()
@@ -406,21 +495,31 @@ fn games_group(
         let values = choices.into_iter().map(|choice| choice.value).collect();
         let app_name = game.app_name.clone();
         connect_save(&row, values, state.clone(), toasts, move |config, value| {
-            if value == DEFAULT {
-                config.games.remove(&app_name);
-            } else {
-                config.games.insert(app_name.clone(), value);
-            }
+            config.set_game(app_name.clone(), value);
         });
         group.add(&row);
     }
     group
 }
 
+fn desktop_app_info(desktop_id: &str) -> Option<gio::AppInfo> {
+    use gtk::glib::translate::from_glib_full;
+
+    unsafe extern "C" {
+        fn g_desktop_app_info_new(desktop_id: *const std::ffi::c_char) -> *mut gio::ffi::GAppInfo;
+    }
+
+    let c_id = std::ffi::CString::new(desktop_id).ok()?;
+    // SAFETY: g_desktop_app_info_new возвращает владеющую ссылку на GDesktopAppInfo
+    // (GObject, реализующий интерфейс GAppInfo) или NULL; from_glib_full принимает владение и
+    // преобразует NULL в None.
+    let app: Option<gio::AppInfo> =
+        unsafe { from_glib_full(g_desktop_app_info_new(c_id.as_ptr())) };
+    app.filter(|info| info.should_show())
+}
+
 fn more_protons_group(window: &adw::ApplicationWindow) -> adw::PreferencesGroup {
-    let installed = gio::AppInfo::all()
-        .into_iter()
-        .find(|app_info| app_info.id().as_deref() == Some(PROTONPLUS_DESKTOP_ID));
+    let installed = desktop_app_info(PROTONPLUS_DESKTOP_ID);
     let button = gtk::Button::builder()
         .label(if installed.is_some() {
             tr("Open", "Открыть")
@@ -479,13 +578,16 @@ fn build_page(window: &adw::ApplicationWindow, toasts: &adw::ToastOverlay) -> ad
     let games = epic::installed_games(&home);
 
     let config_path = ProtonConfig::path();
-    let config = ProtonConfig::load(&config_path).unwrap_or_else(|error| {
-        eprintln!(
-            "epic-games-proton: could not read {}: {error}",
-            config_path.display()
-        );
-        ProtonConfig::default()
-    });
+    let (config, load_error) = match ProtonConfig::load(&config_path) {
+        Ok(config) => (config, None),
+        Err(error) => {
+            eprintln!(
+                "epic-games-proton: could not read {}: {error}",
+                config_path.display()
+            );
+            (ProtonConfig::default(), Some(error.to_string()))
+        }
+    };
     let titles = games
         .iter()
         .map(|game| (game.app_name.clone(), game.title.clone()))
@@ -493,6 +595,7 @@ fn build_page(window: &adw::ApplicationWindow, toasts: &adw::ToastOverlay) -> ad
     let state = Rc::new(RefCell::new(State {
         config_path,
         config,
+        load_error: load_error.clone(),
         titles,
     }));
 
@@ -502,7 +605,7 @@ fn build_page(window: &adw::ApplicationWindow, toasts: &adw::ToastOverlay) -> ad
     };
 
     let page = adw::PreferencesPage::new();
-    page.add(&status_group(&hook));
+    page.add(&status_group(&hook, load_error.as_deref()));
     page.add(&default_group(
         &installs,
         epic_detail.as_deref(),
@@ -559,4 +662,65 @@ fn build_window(app: &adw::Application) {
     });
 
     window.present();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs_util::TempDir;
+
+    #[test]
+    fn select_index_matches_symlink_via_canonical_fallback() {
+        let dir = TempDir::new("main-select");
+        let real = dir.path().join("real-proton");
+        let link = dir.path().join("symlink-proton");
+        fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let mut choices = vec![
+            Choice::new(EPIC, "Epic", None),
+            Choice::new(real.to_str().unwrap(), "Real Proton", None),
+        ];
+        let idx = select_index(&mut choices, link.to_str().unwrap());
+        assert_eq!(idx, 1);
+        assert_eq!(choices.len(), 2);
+
+        let missing = select_index(&mut choices, "/nonexistent/proton");
+        assert_eq!(missing, 2);
+        assert_eq!(choices.len(), 3);
+
+        assert!(desktop_app_info("io.github.snaplyze.NonexistentApp.desktop").is_none());
+    }
+
+    #[test]
+    fn state_blocks_overwrite_on_load_error_and_rolls_back_on_save_error() {
+        let td = TempDir::new("state-save");
+        let conf_path = td.path().join("proton.conf");
+        fs::write(&conf_path, "original-corrupt-bytes").unwrap();
+
+        let mut blocked = State {
+            config_path: conf_path.clone(),
+            config: ProtonConfig::default(),
+            load_error: Some("invalid utf-8".to_owned()),
+            titles: BTreeMap::new(),
+        };
+        let _ = blocked.apply_and_save("/protons/DW".to_owned(), |c, v| c.default = v);
+        assert_eq!(
+            fs::read_to_string(&conf_path).unwrap(),
+            "original-corrupt-bytes"
+        );
+        assert_eq!(blocked.config.default, EPIC);
+
+        // При ошибке save() (цель — каталог) состояние в памяти откатывается.
+        let dir_target = td.path().join("dir-target");
+        fs::create_dir(&dir_target).unwrap();
+        let mut failing = State {
+            config_path: dir_target,
+            config: ProtonConfig::default(),
+            load_error: None,
+            titles: BTreeMap::new(),
+        };
+        let _ = failing.apply_and_save("/protons/DW".to_owned(), |c, v| c.default = v);
+        assert_eq!(failing.config.default, EPIC);
+    }
 }
