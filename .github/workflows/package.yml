@@ -168,19 +168,6 @@ jobs:
           set -euo pipefail
           packaging/scripts/verify-package.sh "${{ steps.package.outputs.file }}"
 
-      - name: Install on clean Fedora
-        run: |
-          set -euo pipefail
-          dnf install -y "${{ steps.package.outputs.file }}"
-          rpm -V epic-games-launcher
-          test -x /usr/bin/EpicGamesLauncher
-          /usr/bin/epic-games-proton --list
-          ldd /usr/bin/EpicGamesLauncher | tee /tmp/ldd.txt
-          if grep -q 'not found' /tmp/ldd.txt; then
-            echo "EpicGamesLauncher has unresolved libraries" >&2
-            exit 1
-          fi
-
       - name: Upload RPM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -188,3 +175,64 @@ jobs:
           path: ${{ steps.package.outputs.file }}
           if-no-files-found: error
           retention-days: 14
+
+  install-test:
+    name: Install / Fedora ${{ needs.fedora-release.outputs.version }}
+    needs:
+      - fedora-release
+      - rpm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ${{ needs.fedora-release.outputs.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download RPM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: epic-games-fedora-rpm-${{ github.run_id }}
+          path: dist
+
+      - name: Install and verify on clean Fedora
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          rpms=(dist/epic-games-launcher-*.fc*.x86_64.rpm)
+          shopt -u nullglob
+          test "${#rpms[@]}" -eq 1
+          dnf install -y "${rpms[0]}"
+          rpm -V epic-games-launcher
+          test -x /usr/bin/EpicGamesLauncher
+
+          for elf in \
+            /usr/bin/EpicGamesLauncher \
+            /usr/bin/epic-games-proton \
+            /usr/lib/libEOSSDK-Linux-Shipping.so \
+            /usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1; do
+            echo "=== ldd $elf ==="
+            ldd "$elf" | tee /tmp/ldd.txt
+            if grep -q 'not found' /tmp/ldd.txt; then
+              echo "$elf has unresolved libraries" >&2
+              exit 1
+            fi
+          done
+
+          systemd-analyze verify --man=no \
+            /usr/lib/systemd/system/epic-games-fedora-update.service \
+            /usr/lib/systemd/system/epic-games-fedora-update.timer
+          rt_dir=$(mktemp -d)
+          XDG_RUNTIME_DIR="$rt_dir" systemd-analyze verify --user --man=no \
+            /usr/lib/systemd/user/epic-games-fedora-proton-hook.path \
+            /usr/lib/systemd/user/epic-games-fedora-proton-hook.service
+          rm -rf "$rt_dir"
+
+          list_out=$(/usr/bin/epic-games-proton --list)
+          printf '%s\n' "$list_out"
+          grep -qxF 'Proton selection: Epic has not downloaded Proton yet' <<<"$list_out"
+          grep -qxF 'Default: epic' <<<"$list_out"
+          grep -qxF 'Proton builds found:' <<<"$list_out"
+          grep -qxF 'Games:' <<<"$list_out"
+
+          dnf remove -y epic-games-launcher

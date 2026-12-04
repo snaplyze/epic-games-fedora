@@ -37,16 +37,21 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
-/// `epic-games-proton --list`: read-only диагностический вывод без модификации runtime.
-fn print_list() {
+/// Форматирует диагностический вывод `epic-games-proton --list`.
+fn format_list(
+    hook: &HookState,
+    config: &ProtonConfig,
+    installs: &[ProtonInstall],
+    games: &[Game],
+    ru: bool,
+) -> String {
     use std::fmt::Write as _;
-    use std::io::Write as _;
 
-    let home = glib::home_dir();
-    let status = match epic::hook_status() {
+    let pick = |en: &'static str, r: &'static str| if ru { r } else { en };
+    let status = match hook {
         HookState::Active(runtimes) => {
             let runtimes = runtimes.join(", ");
-            if russian() {
+            if ru {
                 format!("работает ({runtimes})")
             } else {
                 format!("active ({runtimes})")
@@ -54,25 +59,63 @@ fn print_list() {
         }
         HookState::Incomplete(runtimes) => {
             let runtimes = runtimes.join(", ");
-            if russian() {
+            if ru {
                 format!("распаковывается ({runtimes})")
             } else {
                 format!("unpacking ({runtimes})")
             }
         }
-        HookState::NoRuntime => tr(
+        HookState::NoRuntime => pick(
             "Epic has not downloaded Proton yet",
             "Epic ещё не скачал Proton",
         )
         .to_owned(),
         HookState::Failed(error) => {
-            if russian() {
+            if ru {
                 format!("не подключён: {error}")
             } else {
                 format!("not connected: {error}")
             }
         }
     };
+
+    let mut text = String::new();
+    let _ = writeln!(
+        text,
+        "{} {status}",
+        pick("Proton selection:", "Выбор Proton:")
+    );
+    let _ = writeln!(
+        text,
+        "{} {}",
+        pick("Default:", "По умолчанию:"),
+        config.default
+    );
+    let _ = writeln!(
+        text,
+        "{}",
+        pick("Proton builds found:", "Найденные Proton:")
+    );
+    for install in installs {
+        let _ = writeln!(text, "  {}\t{}", install.label(), install.dir.display());
+    }
+    let _ = writeln!(text, "{}", pick("Games:", "Игры:"));
+    for game in games {
+        let choice = config
+            .games
+            .get(&game.app_name)
+            .map_or(DEFAULT, String::as_str);
+        let _ = writeln!(text, "  {}\t{}\t{}", game.title, game.app_name, choice);
+    }
+    text
+}
+
+/// `epic-games-proton --list`: read-only диагностический вывод без модификации runtime.
+fn print_list() {
+    use std::io::Write as _;
+
+    let home = glib::home_dir();
+    let hook = epic::hook_status();
     let config_path = ProtonConfig::path();
     let config = match ProtonConfig::load(&config_path) {
         Ok(config) => config,
@@ -84,30 +127,9 @@ fn print_list() {
             ProtonConfig::default()
         }
     };
-    let mut text = String::new();
-    let _ = writeln!(
-        text,
-        "{} {status}",
-        tr("Proton selection:", "Выбор Proton:")
-    );
-    let _ = writeln!(
-        text,
-        "{} {}",
-        tr("Default:", "По умолчанию:"),
-        config.default
-    );
-    let _ = writeln!(text, "{}", tr("Proton builds found:", "Найденные Proton:"));
-    for install in protons::discover(&home) {
-        let _ = writeln!(text, "  {}\t{}", install.label(), install.dir.display());
-    }
-    let _ = writeln!(text, "{}", tr("Games:", "Игры:"));
-    for game in epic::installed_games(&home) {
-        let choice = config
-            .games
-            .get(&game.app_name)
-            .map_or(DEFAULT, String::as_str);
-        let _ = writeln!(text, "  {}\t{}\t{}", game.title, game.app_name, choice);
-    }
+    let installs = protons::discover(&home);
+    let games = epic::installed_games(&home);
+    let text = format_list(&hook, &config, &installs, &games, russian());
     // Оборванный вывод (например, `| head`) не ошибка.
     let _ = std::io::stdout().write_all(text.as_bytes());
 }
@@ -722,5 +744,99 @@ mod tests {
         };
         let _ = failing.apply_and_save("/protons/DW".to_owned(), |c, v| c.default = v);
         assert_eq!(failing.config.default, EPIC);
+    }
+
+    #[test]
+    fn format_list_renders_en_ru_and_all_hook_states() {
+        let mut config = ProtonConfig {
+            default: "/protons/DW".to_owned(),
+            ..ProtonConfig::default()
+        };
+        config.set_game("app1".to_owned(), "/protons/Custom".to_owned());
+        config.set_game("app2".to_owned(), "/protons/Temporary".to_owned());
+        assert!(config.games.contains_key("app2"));
+        config.set_game("app2".to_owned(), DEFAULT.to_owned());
+        assert!(!config.games.contains_key("app2"));
+
+        let installs = vec![ProtonInstall {
+            dir: PathBuf::from("/protons/DW"),
+            name: "DW-Proton".to_owned(),
+            version: Some("10.0-26".to_owned()),
+        }];
+        let games = vec![
+            Game {
+                app_name: "app1".to_owned(),
+                title: "Game One".to_owned(),
+                dir: "/g/one".to_owned(),
+            },
+            Game {
+                app_name: "app2".to_owned(),
+                title: "Game Two".to_owned(),
+                dir: "/g/two".to_owned(),
+            },
+        ];
+
+        let en = format_list(
+            &HookState::Active(vec!["GE-Proton10-34".to_owned()]),
+            &config,
+            &installs,
+            &games,
+            false,
+        );
+        assert!(en.contains("Proton selection: active (GE-Proton10-34)\n"));
+        assert!(en.contains("Default: /protons/DW\n"));
+        assert!(en.contains("  DW-Proton (10.0-26)\t/protons/DW\n"));
+        assert!(en.contains("  Game One\tapp1\t/protons/Custom\n"));
+        assert!(en.contains("  Game Two\tapp2\tdefault\n"));
+
+        let ru_inc = format_list(
+            &HookState::Incomplete(vec!["GE-11".to_owned()]),
+            &ProtonConfig::default(),
+            &[],
+            &[],
+            true,
+        );
+        assert!(ru_inc.contains("Выбор Proton: распаковывается (GE-11)\n"));
+        assert!(ru_inc.contains("По умолчанию: epic\n"));
+
+        let en_none = format_list(
+            &HookState::NoRuntime,
+            &ProtonConfig::default(),
+            &[],
+            &[],
+            false,
+        );
+        assert!(en_none.contains("Epic has not downloaded Proton yet"));
+
+        let ru_fail = format_list(
+            &HookState::Failed("err".to_owned()),
+            &ProtonConfig::default(),
+            &[],
+            &[],
+            true,
+        );
+        assert!(ru_fail.contains("не подключён: err"));
+    }
+
+    #[test]
+    fn proton_choices_and_choice_label_format_details() {
+        let installs = vec![
+            ProtonInstall {
+                dir: PathBuf::from("/protons/Same"),
+                name: "GE-Proton".to_owned(),
+                version: Some("GE-Proton".to_owned()),
+            },
+            ProtonInstall {
+                dir: PathBuf::from("/protons/Diff"),
+                name: "DW".to_owned(),
+                version: Some("10.0".to_owned()),
+            },
+        ];
+        let choices = proton_choices(&installs, Some("GE-Epic"));
+        assert_eq!(choices.len(), 3);
+        assert_eq!(choices[0].value, EPIC);
+        assert!(choices[0].label().ends_with("(GE-Epic)"));
+        assert_eq!(choices[1].label(), "GE-Proton");
+        assert_eq!(choices[2].label(), "DW (10.0)");
     }
 }

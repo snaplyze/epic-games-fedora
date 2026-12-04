@@ -156,7 +156,7 @@ The script downloads the official AppImage of the current stable version and
 builds a source archive with vendored crates and the RPM in
 `build/RPMS/x86_64/`.
 
-`%check` runs `tests/proton-hook-test.sh`, `tests/launch-test.sh`, the `proton-gui` Rust unit tests
+`%check` runs `tests/proton-hook-test.sh`, `tests/launch-test.sh`, `tests/update-test.sh`, the `proton-gui` Rust unit tests
 (`cargo test --release --offline --locked`) and `desktop-file-validate`. To run
 the full package verification and script lint checks locally:
 

@@ -362,6 +362,29 @@ not json
     }
 
     #[test]
+    fn installed_games_falls_back_on_corrupt_catalog_cache() {
+        let home = TempDir::new("corrupt-catalog");
+        let dd = data_dir(home.path());
+        fs::create_dir_all(dd.join("cache/prod")).unwrap();
+        fs::write(dd.join("cache/prod/catalog-cache.json"), "{not-valid-json").unwrap();
+        fs::write(
+            dd.join("installations.jsonl"),
+            "{\"installationId\":\"1\",\"complete\":true,\"dir\":\"/games/FallbackTitle\",\"platform\":\"Windows\",\"itemId\":\"id1\",\"artifactId\":\"app1\"}\n",
+        )
+        .unwrap();
+
+        let games = installed_games(home.path());
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].title, "FallbackTitle");
+
+        // catalog-cache.json с non-object `items` тоже не ломает список игр.
+        fs::write(dd.join("cache/prod/catalog-cache.json"), r#"{"items":[]}"#).unwrap();
+        let games = installed_games(home.path());
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].title, "FallbackTitle");
+    }
+
+    #[test]
     fn read_installations_limited_rejects_oversized_journal() {
         let td = TempDir::new("jsonl-limit");
         let path = td.path().join("installations.jsonl");
