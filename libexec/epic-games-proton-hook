@@ -7,9 +7,8 @@
 # proton.epic, так что игры продолжают работать.
 #
 # Использование:
-#   epic-games-proton-hook apply          поставить заглушку во все готовые runtime
-#   epic-games-proton-hook apply --wait   то же, но дождаться runtime, которые Epic ещё распаковывает
-#   epic-games-proton-hook status         строки "<runtime><TAB>active|inactive|incomplete"
+#   epic-games-proton-hook apply [--wait] [--status]   поставить заглушку (опц. дождаться / вывести status)
+#   epic-games-proton-hook status                      строки "<runtime><TAB>active|inactive|incomplete"
 
 set -euo pipefail
 
@@ -40,7 +39,17 @@ exec \"\$(dirname -- \"\$0\")/proton.epic\" \"\$@\"
 lock_fd=""
 active_tmp=""
 _read_buf=""
+_apply_state=""
 runtime_dirs=()
+emit_status=0
+
+log_apply() {
+  if ((emit_status)); then
+    printf '%s\n' "$*" >&2
+  else
+    printf '%s\n' "$*"
+  fi
+}
 
 cleanup() {
   if [[ -n ${active_tmp:-} ]]; then
@@ -143,6 +152,7 @@ is_ready() {
 
 apply_dir() {
   local dir=$1 proton="$1/proton" original="$1/proton.epic" proton_content
+  _apply_state=incomplete
 
   if [[ -L $dir || -L $proton || -L $original || -L $dir/version ]]; then
     echo "epic-games-proton-hook: refusing to touch symlink in $dir" >&2
@@ -152,7 +162,8 @@ apply_dir() {
   if [[ ! -e $proton ]]; then
     if valid_original "$original"; then
       write_stub "$proton"
-      echo "epic-games-proton-hook: Proton stub restored: $dir"
+      log_apply "epic-games-proton-hook: Proton stub restored: $dir"
+      _apply_state=active
     fi
     return 0
   fi
@@ -166,12 +177,14 @@ apply_dir() {
     if [[ $proton_content != "$expected_stub" ]]; then
       write_stub "$proton"
     fi
+    _apply_state=active
     return 0
   fi
 
   if has_marker "$proton" "$legacy_marker"; then
     if [[ -L $dir/proton.ge-orig ]] || ! valid_original "$dir/proton.ge-orig"; then
       echo "epic-games-proton-hook: $dir has the old wrapper without valid proton.ge-orig; leaving it as is" >&2
+      _apply_state=inactive
       return 0
     fi
     install_original_from "$dir/proton.ge-orig" "$original"
@@ -183,16 +196,25 @@ apply_dir() {
     install_original_from "$proton" "$original"
     write_stub "$proton"
   fi
-  echo "epic-games-proton-hook: Proton selection installed: $dir"
+  _apply_state=active
+  log_apply "epic-games-proton-hook: Proton selection installed: $dir"
 }
 
 cmd_apply() {
-  local wait=0 start_sec=$SECONDS step_idx=0 dir pending sig since now
+  local wait=0 start_sec=$SECONDS step_idx=0 dir pending sig since now arg
   local -A done_dirs=()
+  local -A dir_state=()
   local -A stale_sig=()
   local -A stale_since=()
 
-  [[ ${1:-} == --wait ]] && wait=1
+  emit_status=0
+  for arg in "$@"; do
+    case $arg in
+      --wait) wait=1 ;;
+      --status) emit_status=1 ;;
+      *) echo "Usage: epic-games-proton-hook apply [--wait] [--status] | status" >&2; exit 2 ;;
+    esac
+  done
 
   while :; do
     pending=0
@@ -202,13 +224,20 @@ cmd_apply() {
       [[ -n ${done_dirs[$dir]:-} ]] && continue
       if [[ -L $dir || -L $dir/proton || -L $dir/proton.epic || -L $dir/version ]]; then
         echo "epic-games-proton-hook: refusing to touch symlink in $dir" >&2
+        if is_ready "$dir" && ! has_marker "$dir/proton" "$stub_marker"; then
+          dir_state[$dir]=inactive
+        else
+          dir_state[$dir]=incomplete
+        fi
         done_dirs[$dir]=1
         continue
       fi
       if is_ready "$dir"; then
         apply_dir "$dir"
+        dir_state[$dir]=$_apply_state
         done_dirs[$dir]=1
       elif ((wait)); then
+        dir_state[$dir]=incomplete
         now=$SECONDS
         # Учитываем и размер дерева (распаковка files/...), и mtime каталога.
         sig=$(du -sk -- "$dir" 2>/dev/null || true)
@@ -226,13 +255,27 @@ cmd_apply() {
             pending=1
           fi
         fi
+      else
+        dir_state[$dir]=incomplete
       fi
     done
     release_lock
 
-    ((wait && pending)) || return 0
+    if ((!wait || !pending)); then
+      if ((emit_status)); then
+        for dir in "${runtime_dirs[@]}"; do
+          printf '%s\t%s\n' "${dir##*/}" "${dir_state[$dir]:-incomplete}"
+        done
+      fi
+      return 0
+    fi
     if ((SECONDS - start_sec >= wait_limit_seconds)); then
       echo "epic-games-proton-hook: Epic did not finish unpacking Proton within ${wait_limit_seconds} s" >&2
+      if ((emit_status)); then
+        for dir in "${runtime_dirs[@]}"; do
+          printf '%s\t%s\n' "${dir##*/}" "${dir_state[$dir]:-incomplete}"
+        done
+      fi
       return 0
     fi
     sleep "${wait_backoff[step_idx]}"
@@ -265,5 +308,5 @@ cmd_status() {
 case "${1:-}" in
   apply) shift; cmd_apply "$@" ;;
   status) cmd_status ;;
-  *) echo "Usage: epic-games-proton-hook apply [--wait] | status" >&2; exit 2 ;;
+  *) echo "Usage: epic-games-proton-hook apply [--wait] [--status] | status" >&2; exit 2 ;;
 esac

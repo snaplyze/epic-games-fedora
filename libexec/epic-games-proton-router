@@ -48,8 +48,16 @@ shift
 verb=${1:-}
 runtime_dir=$(dirname -- "$stub")
 epic_proton=$runtime_dir/proton.epic
-conf=${XDG_CONFIG_HOME:-$HOME/.config}/epic-games-fedora/proton.conf
-log_dir=${XDG_STATE_HOME:-$HOME/.local/state}/epic-games-fedora
+case ${XDG_CONFIG_HOME:-} in
+  /*) xdg_config_home=$XDG_CONFIG_HOME ;;
+  *) xdg_config_home=$HOME/.config ;;
+esac
+case ${XDG_STATE_HOME:-} in
+  /*) xdg_state_home=$XDG_STATE_HOME ;;
+  *) xdg_state_home=$HOME/.local/state ;;
+esac
+conf=$xdg_config_home/epic-games-fedora/proton.conf
+log_dir=$xdg_state_home/epic-games-fedora
 app_name=$(basename -- "${STEAM_COMPAT_DATA_PATH:-unknown}")
 
 log() {
@@ -116,11 +124,24 @@ hint_choice() {
   ' sh "$title" "$button" "$summary" "$body" </dev/null >/dev/null 2>&1
 }
 
-# Последнее значение ключа из proton.conf.
+# Последнее непустое значение ключа из proton.conf (согласовано с config.rs).
 conf_get() {
-  [ -r "$conf" ] || return 0
-  awk -v key="$1" '
-    index($0, key "=") == 1 { value = substr($0, length(key) + 2) }
+  [ -f "$conf" ] && [ -r "$conf" ] || return 0
+  EPIC_CONF_KEY="$1" awk '
+    BEGIN {
+      key = ENVIRON["EPIC_CONF_KEY"]
+      prefix = key "="
+      plen = length(prefix)
+    }
+    {
+      line = $0
+      sub(/\r+$/, "", line)
+      if (substr(line, 1, 1) == "#") next
+      if (substr(line, 1, plen) == prefix) {
+        v = substr(line, plen + 1)
+        if (v != "" && index(v, "\r") == 0 && !(key == "default" && v == "default")) value = v
+      }
+    }
     END { if (value != "") print value }
   ' "$conf"
 }
