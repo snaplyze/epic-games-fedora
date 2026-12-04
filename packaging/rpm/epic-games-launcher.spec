@@ -30,6 +30,7 @@ Source0:        EpicGamesLauncher-x86_64.AppImage
 Source1:        %{srcname}.tar.xz
 ExclusiveArch:  x86_64
 
+BuildRequires:  /usr/bin/flock
 BuildRequires:  binutils
 BuildRequires:  cargo
 BuildRequires:  desktop-file-utils
@@ -50,6 +51,7 @@ Requires:       hicolor-icon-theme
 Requires:       libayatana-appindicator-gtk3%{?_isa}
 # epic-games-update и скрипты Proton
 Requires:       /usr/bin/dnf
+Requires:       /usr/bin/flock
 Requires:       coreutils
 Requires:       curl
 Requires:       findutils
