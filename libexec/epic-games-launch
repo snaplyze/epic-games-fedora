@@ -1,0 +1,12 @@
+#!/bin/sh
+# Запуск Epic Games Launcher из ярлыка и по ссылкам com.epicgames.launcher://.
+# Перед запуском ставит выбор Proton в runtime, которые Epic скачал с прошлого раза.
+# Ошибка перехвата не мешает запуску: игры тогда идут через Proton от Epic.
+
+/usr/libexec/epic-games-fedora/epic-games-proton-hook apply >/dev/null || true
+
+# Подменная библиотека трея добавляет в меню трея Epic пункт «Выбрать Proton для игр»
+# (см. tray/epic-games-tray.c). В этом каталоге больше ничего нет.
+LD_LIBRARY_PATH=/usr/lib64/epic-games-fedora/tray${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH
+exec /usr/bin/EpicGamesLauncher "$@"

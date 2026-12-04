@@ -1,0 +1,6 @@
+[Unit]
+Description=Connect Proton choice to new Epic Games Launcher Proton runtimes (epic-games-fedora)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/epic-games-fedora/epic-games-proton-hook apply --wait

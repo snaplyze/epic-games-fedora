@@ -1,0 +1,12 @@
+[Unit]
+Description=Update Epic Games Launcher package (epic-games-fedora)
+Documentation=https://github.com/@UPDATE_REPO@
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/epic-games-fedora/epic-games-update
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
