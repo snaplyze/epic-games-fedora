@@ -27,6 +27,7 @@ env:
 jobs:
   plan:
     name: Check Epic version
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Черновики видны только токену с правом записи; оно же нужно, чтобы
@@ -36,7 +37,10 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
       tag: ${{ steps.plan.outputs.tag }}
+      epic-version: ${{ steps.plan.outputs.epic-version }}
+      epic-gitrev: ${{ steps.plan.outputs.epic-gitrev }}
       epic-full-version: ${{ steps.plan.outputs.epic-full-version }}
+      release-seq: ${{ steps.plan.outputs.release-seq }}
       rpm-evr: ${{ steps.plan.outputs.rpm-evr }}
     steps:
       - name: Check out source
@@ -52,7 +56,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          full=$(curl --fail --silent --show-error --proto '=https' \
+          full=$(curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
             --retry 3 --connect-timeout 15 --max-time 60 \
             https://content-download-egs.distro.on.epicgames.com/Builds/EGLv2/stable-target.json |
             jq -er '.version')
@@ -62,41 +66,74 @@ jobs:
           fi
           version=${BASH_REMATCH[1]}
           gitrev=${BASH_REMATCH[2]}
+          cdn=https://content-download-egs.distro.on.epicgames.com/Builds/EGLv2
+          download_url=https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.AppImage
+          versioned_url="$cdn/$version%2Bg$gitrev/Linux/EpicGamesLauncher-x86_64.AppImage"
+          redirect=$(curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
+            --retry 3 --connect-timeout 15 --max-time 60 \
+            --head --output /dev/null --write-out '%{redirect_url}' "$download_url")
+          if [[ ${redirect%%\?*} != "$versioned_url" ]]; then
+            echo "stable-target.json ($full) and download redirect (${redirect%%\?*}) disagree; will retry later" >&2
+            exit 1
+          fi
           pkgrel=$(tr -d '\r\n' < packaging/RELEASE)
           [[ $pkgrel =~ ^[1-9][0-9]*$ ]]
-          evr="$version-$pkgrel.git$gitrev"
-          tag="v$evr"
+          release_seq=$(date -u +%Y%m%d%H%M)
+          tag="v$version-$pkgrel.git$gitrev"
+          evr="$version-$pkgrel.$release_seq.git$gitrev"
 
           build=true
-          if is_draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null); then
+          err_file=$(mktemp)
+          trap 'rm -f "$err_file"' EXIT
+          if is_draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>"$err_file"); then
             if [[ $is_draft == true ]]; then
               echo "unpublished draft $tag found; deleting it and building again"
               gh release delete "$tag" --yes
-            else
+            elif [[ $is_draft == false ]]; then
               echo "release $tag is already published; nothing to do"
               build=false
+            else
+              echo "unexpected isDraft value for $tag: '$is_draft'" >&2
+              exit 1
+            fi
+          else
+            if grep -qi 'release not found' "$err_file"; then
+              echo "no existing release for $tag; will build"
+            else
+              echo "failed to query release $tag:" >&2
+              cat "$err_file" >&2
+              exit 1
             fi
           fi
+
           {
             printf 'build=%s\n' "$build"
             printf 'tag=%s\n' "$tag"
+            printf 'epic-version=%s\n' "$version"
+            printf 'epic-gitrev=%s\n' "$gitrev"
             printf 'epic-full-version=%s\n' "$full"
+            printf 'release-seq=%s\n' "$release_seq"
             printf 'rpm-evr=%s\n' "$evr"
           } >> "$GITHUB_OUTPUT"
 
   build-package:
     name: Build RPM
     needs: plan
-    if: needs.plan.outputs.build == 'true'
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.build == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/package.yml
+    with:
+      epic-version: ${{ needs.plan.outputs.epic-version }}
+      epic-gitrev: ${{ needs.plan.outputs.epic-gitrev }}
+      release-seq: ${{ needs.plan.outputs.release-seq }}
 
   publish-release:
     name: Attest RPM and publish release
     needs:
       - plan
       - build-package
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -123,7 +160,6 @@ jobs:
           actual=$(find release-assets -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
           if [[ "$actual" != "$expected" ]]; then
             echo "expected exactly $expected, got: $(tr '\n' ' ' <<< "$actual")" >&2
-            echo "Epic probably changed its stable version during the run; the next run will retry" >&2
             exit 1
           fi
           (
@@ -149,8 +185,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "a GitHub Release already exists for $RELEASE_TAG; refusing to overwrite it" >&2
+          err_file=$(mktemp)
+          trap 'rm -f "$err_file"' EXIT
+          if is_draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>"$err_file"); then
+            if [[ $is_draft == true ]]; then
+              echo "stale draft $RELEASE_TAG found; deleting before republishing"
+              gh release delete "$RELEASE_TAG" --yes
+            elif [[ $is_draft == false ]]; then
+              echo "a published GitHub Release already exists for $RELEASE_TAG; refusing to overwrite it" >&2
+              exit 1
+            else
+              echo "unexpected isDraft value for $RELEASE_TAG: '$is_draft'" >&2
+              exit 1
+            fi
+          elif ! grep -qi 'release not found' "$err_file"; then
+            echo "failed to query release $RELEASE_TAG:" >&2
+            cat "$err_file" >&2
             exit 1
           fi
 

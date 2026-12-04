@@ -27,7 +27,7 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-09`; P2 — `AUD-16`, `AUD-17`, `AUD-18`, `AUD-19`; P3 — `AUD-22`, `AUD-25`.
+**Первая выполнимая очередь (без блокеров):** P1 — `AUD-09`; P2 — `AUD-19`; P3 — `AUD-22`, `AUD-25`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
@@ -46,9 +46,9 @@
 | [AUD-13](#aud-13) | P2 | Проверки в рантайме (`parse_status`, `--list`, `apply --status`) | `AUD-01` | [#16](https://github.com/snaplyze/epic-games-fedora/issues/16) | DONE |
 | [AUD-14](#aud-14) | P2 | Данные (`installations.jsonl`, `catalog-cache.json`) | нет | [#17](https://github.com/snaplyze/epic-games-fedora/issues/17) | DONE |
 | [AUD-15](#aud-15) | P2 | Данные (`protons.rs`: VDF, `version`, `X_OK`, симлинки) | `AUD-07` | [#18](https://github.com/snaplyze/epic-games-fedora/issues/18) | DONE |
-| [AUD-16](#aud-16) | P2 | Доставка (монотонность `Release` + `release.yml`) | нет | [#19](https://github.com/snaplyze/epic-games-fedora/issues/19) | OPEN |
-| [AUD-17](#aud-17) | P2 | Сборка (`create-source-archive`, `build-rpm`, `unsquashfs`, `package.yml`) | нет | [#20](https://github.com/snaplyze/epic-games-fedora/issues/20) | OPEN |
-| [AUD-18](#aud-18) | P2 | Проверки (`verify-package`, `%changelog`, `rpmlint --strict`, `clippy`) | нет | [#21](https://github.com/snaplyze/epic-games-fedora/issues/21) | OPEN |
+| [AUD-16](#aud-16) | P2 | Доставка (монотонность `Release` + `release.yml`) | нет | [#19](https://github.com/snaplyze/epic-games-fedora/issues/19) | DONE |
+| [AUD-17](#aud-17) | P2 | Сборка (`create-source-archive`, `build-rpm`, `unsquashfs`, `package.yml`) | нет | [#20](https://github.com/snaplyze/epic-games-fedora/issues/20) | DONE |
+| [AUD-18](#aud-18) | P2 | Проверки (`verify-package`, `%changelog`, `rpmlint --strict`, `clippy`) | нет | [#21](https://github.com/snaplyze/epic-games-fedora/issues/21) | DONE |
 | [AUD-19](#aud-19) | P2 | Упаковка (`spec` скриптлеты + hardening `.service`) | `AUD-02` | [#22](https://github.com/snaplyze/epic-games-fedora/issues/22) | OPEN |
 | [AUD-20](#aud-20) | P2 | Тесты (unit-тесты `proton-gui` + вывод `--list` в CI) | `AUD-05`, `AUD-07`, `AUD-13`, `AUD-14`, `AUD-15` | [#23](https://github.com/snaplyze/epic-games-fedora/issues/23) | DONE |
 | [AUD-21](#aud-21) | P2 | Документация (актуализация `AGENTS.md`) | `AUD-05` | [#24](https://github.com/snaplyze/epic-games-fedora/issues/24) | DONE |
@@ -257,7 +257,7 @@
 - **Влияние и результат:** строгий рост `Release` при смене `gitrev`, сборка ровно запланированной версии без гонки, честная обработка 404/5xx и восстановление `publish-release` поверх draft.
 - **Решение (M; риски: проверить `rpm.ver` перехода с `0.128.0-2.git2056f81`):** добавить монотонный компонент перед `.git%{epic_gitrev}` и/или проверку `rpm.ver > latest`; передавать `epic-version`+`epic-gitrev` из `plan` в `package.yml` → `fetch-appimage.sh` (сохраняя локальный запуск без флагов); различать `404` и ошибки API в `plan`; в `publish-release` обрабатывать `isDraft == true`.
 - **Приёмка:** проверка `rpm.ver` подтверждает рост `abcdef1` → `1000000`; `fetch-appimage.sh` принимает заданную версию без повторного чтения `stable-target.json`; повторный запуск `publish-release` поверх draft успешен.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `Release: %{pkgrel}%{?release_seq:.%{release_seq}}.git%{epic_gitrev}%{?dist}` (`YYYYMMDDHHMM`), передача `epic-version`/`epic-gitrev`/`release-seq` из `plan` в `package.yml` → `build-rpm.sh` → `fetch-appimage.sh`, честная обработка `release not found` vs API-ошибок и пересоздание draft в `publish-release`, guard `refs/heads/main`; проверка: PASS (`rpm.ver` переход и рост доказаны, тест `fetch-appimage.sh` без `stable-target.json`, YAML + `shellcheck`).
 
 #### AUD-17
 **Усилить детерминизм `create-source-archive.sh`, убрать `source` в `build-rpm.sh`, валидировать `unsquashfs` в `spec` и поправить hardening `package.yml`/`fetch-appimage.sh`**
@@ -267,7 +267,7 @@
 - **Влияние и результат:** воспроизводимый чистый `Source1`, безопасный парсинг `epic-version.env`, валидация содержимого AppImage, строгий HTTPS и `env:` в CI, очистка `.part`.
 - **Решение (M; риски: проверить отсутствие легитимных симлинков в реальном `usr/lib/epic-games-launcher` AppImage):** `umask 022`, исключение `$out_dir`/`$topdir`, сохранение stdout `cargo vendor` в `.cargo/config.toml`, `[[ -e $path || -L $path ]]` (+ `*.rpm`, `*.AppImage`, `.env*` в `.gitignore`); разбор `epic-version.env` как `KEY=VALUE` с регэкспами; `trap` очистки `.part`; проверка `offset > 0` и отсутствие симлинков/спецфайлов/SUID/SGID/world-writable после `unsquashfs` + копирование с нормализацией прав; `--proto '=https' --proto-redir '=https'` и `env:` в `package.yml`.
 - **Приёмка:** `create-source-archive.sh` с `umask 0002` и `0022` даёт одинаковый `sha256sum`; `build-rpm.sh tmp-build` не включает `tmp-build/`; `build-rpm.sh` отклоняет shell-код в `epic-version.env`; `package.yml` без inline `${{ ... }}` в `run:` и со строгим HTTPS.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `umask 022` + `--mode='u+rwX,go+rX,go-w'` + исключение каталога сборки + stdout `cargo vendor` в `.cargo/config.toml` + `[[ -e || -L ]]` + `.gitignore`; парсер `KEY=VALUE` без `source` в `build-rpm.sh`; `trap` `.part` в `fetch-appimage.sh`; валидация `offset`/`unsquashfs` и нормализация прав в `spec`; `--proto '=https'` и `env:` в `package.yml`; проверка: PASS (`sha256sum` идентичен под `0002`/`0022`, `tmp-build` исключён, shell-инъекция отклонена, реальный AppImage 0 симлинков/спецфайлов).
 
 #### AUD-18
 **Закрыть пробелы проверок в `verify-package.sh`, определить политику `%changelog` и добавить `rpmlint --strict`, `cargo fmt`/`clippy`**
@@ -277,7 +277,7 @@
 - **Влияние и результат:** точная проверка всех 3 файлов с `@UPDATE_REPO@`, контроль `Provides`/`Requires` трея и `notify-send`, строгий `rpmlint` и Rust lints в CI.
 - **Решение (M; риски: установка `clippy`/`rustfmt` в CI и правка возможных замечаний clippy):** извлекать `.timer`, проверять `@UPDATE_REPO@` только по 3 текстовым файлам с удалением `payload.cpio`, проверять отсутствие утечки `libepic-games-fedora-tray`/`libayatana-appindicator3` в `--provides` и наличие `libayatana-appindicator-gtk3(x86-64)`/`/usr/bin/notify-send` в `--requires`; определить политику `%changelog` для будущих сборок (динамическая запись во временной копии spec или явный фильтр `rpmlintrc`), включить `rpmlint --strict` и `cargo fmt --check`/`cargo clippy --all-targets -- -D warnings`.
 - **Приёмка:** `verify-package.sh` падает при `@UPDATE_REPO@` в `.timer` и при утечке `Provides` трея; `rpmlint --strict`, `cargo fmt --check`, `cargo clippy` зелёные в CI.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: в `verify-package.sh` добавлены извлечение `.timer`, удаление `payload.cpio`, проверка `@UPDATE_REPO@` строго по 3 текстовым файлам, контроль `--provides` трея и `--requires` (`libayatana`, `notify-send`, `flock`), `rpmlint --strict`; динамическая верхняя запись `%changelog` во временной копии spec в `build-rpm.sh`; шаг `Rust fmt and clippy` в `package.yml`; проверка: PASS (`shellcheck`, тесты отказов `verify-package.sh`, подтверждается в CI PR).
 
 #### AUD-19
 **Исправить скриптлеты `%post`/`%preun`/`%postun` в `spec` и усилить systemd-hardening и ресурсные лимиты `epic-games-fedora-update.service`**

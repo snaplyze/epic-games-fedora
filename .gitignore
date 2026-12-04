@@ -4,3 +4,7 @@
 /build/
 /dist/
 /.playwright-cli/
+*.rpm
+*.AppImage
+.env
+.env.*
