@@ -62,11 +62,14 @@ right-clicking the Epic entry.
 In the window:
 
 - "Default" sets the Proton for all games.
-- The "Games" section lets you choose a separate Proton for any installed game.
+- The "Games" section lets you choose a separate Proton for any installed
+  Windows game.
 - Newer Proton builds (DW-Proton, Proton-CachyOS, the latest GE-Proton) are
   easiest to install with
-  [ProtonPlus](https://flathub.org/apps/com.vysp3r.ProtonPlus). Then press
-  Refresh in the window.
+  [ProtonPlus](https://flathub.org/apps/com.vysp3r.ProtonPlus) (select Steam as
+  the launcher). The chooser scans Steam libraries (native and Flatpak) and
+  `compatibilitytools.d` directories; press Refresh in the window after
+  installing.
 
 Selection works once Epic has downloaded its own Proton: launching any Windows
 game once is enough. If the chosen Proton is removed, the game runs on Epic's
@@ -75,10 +78,10 @@ Proton.
 How it works: Epic launches games with the `proton` file in its directory
 `~/.local/share/com.epicgames.eglv2/compat/runtime/<version>/`. The package
 replaces this file with a small stub and keeps the original next to it as
-`proton.epic`. The stub reads `~/.config/epic-games-fedora/proton.conf` and
+`proton.epic`. The stub reads `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf` and
 runs the chosen Proton. For DW-Proton, GE-Proton and other builds with
 protonfixes it also passes the game ID, so the fixes for that particular game
-apply. Launch log: `~/.local/state/epic-games-fedora/proton.log`.
+apply. Launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log`.
 
 The tray item is added by a small `libayatana-appindicator3.so.1` in
 `/usr/lib64/epic-games-fedora/tray/`. The Epic app menu entry puts this directory
@@ -94,12 +97,24 @@ The Proton chooser can print the state it sees in the terminal:
 epic-games-proton --list
 ```
 
+Additional diagnostics:
+
+- Hook status without modifying runtimes: `/usr/libexec/epic-games-fedora/epic-games-proton-hook status`
+- Proton launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log`
+- Systemd units: `systemctl status epic-games-fedora-update.timer` and `systemctl --user status epic-games-fedora-proton-hook.path`
+
 ## Updates
 
 Check manually:
 
 ```sh
-sudo /usr/libexec/epic-games-fedora/epic-games-update --check
+/usr/libexec/epic-games-fedora/epic-games-update --check
+```
+
+Install an available update immediately:
+
+```sh
+sudo /usr/libexec/epic-games-fedora/epic-games-update
 ```
 
 Turn off automatic updates:
@@ -118,14 +133,19 @@ repository.
 sudo dnf remove epic-games-launcher
 ```
 
-Your games and Epic settings stay in `~/.local/share/com.epicgames.eglv2`.
-After the package is removed, games run on Epic's Proton.
+Your games and Epic settings stay in `~/.local/share/com.epicgames.eglv2`, and
+your Proton choice and launch logs stay in
+`${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/` and
+`${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/`. After the package is
+removed, games run on Epic's Proton.
 
 ## Building
 
-You need Fedora, `rpm-build`, `squashfs-tools`, `cargo`, `gcc`, `gtk3-devel`,
-`gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`,
-`desktop-file-utils`, `jq` and `curl`.
+You need Fedora (`x86_64`), `rpm-build`, `systemd-rpm-macros`, `squashfs-tools`,
+`binutils`, `cargo`, `rust`, `gcc`, `gawk`, `gtk3-devel`, `gtk4-devel`,
+`libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`,
+`desktop-file-utils`, `git`, `tar`, `xz`, `jq` and `curl` (plus `rpmlint` and
+`cpio` for `verify-package.sh`, and `shellcheck` for script linting).
 
 ```sh
 packaging/scripts/build-rpm.sh build
@@ -135,16 +155,28 @@ The script downloads the official AppImage of the current stable version and
 builds a source archive with vendored crates and the RPM in
 `build/RPMS/x86_64/`.
 
-The Proton script tests run in `%check`. The tray item is tested separately on
-a running desktop: `tests/tray-shim-check.sh`.
+`%check` runs `tests/proton-hook-test.sh`, the `proton-gui` Rust unit tests
+(`cargo test --release --offline --locked`) and `desktop-file-validate`. To run
+the full package verification and script lint checks locally:
+
+```sh
+packaging/scripts/verify-package.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
+shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update packaging/scripts/*.sh tests/*.sh tray/build.sh
+shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
+```
+
+The tray item is tested separately on a running desktop:
+`tests/tray-shim-check.sh`.
 
 ## Releases
 
 Releases are built by GitHub Actions (`.github/workflows/release.yml`). Every 4
-hours it checks the Epic version. If there is no release yet for the pair
-"Epic version + packaging revision", it builds the RPM, runs the tests,
-installs the package on a clean Fedora and publishes a release with
-`SHA256SUMS` and an attestation. Installed copies pick it up within an hour.
+hours (and immediately on pushes to `main` that modify `packaging/RELEASE`, or
+when triggered manually via `workflow_dispatch`) it checks the Epic version. If
+there is no release yet for the pair "Epic version + packaging revision", it
+builds the RPM, runs the tests, installs the package on a clean Fedora and
+publishes a release with `SHA256SUMS` and an attestation. Installed copies pick
+it up within an hour.
 
 The packaging revision is stored in `packaging/RELEASE`. To release changes in
 this repository without a new Epic version, increase it.
