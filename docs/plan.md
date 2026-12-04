@@ -27,13 +27,13 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-01`, `AUD-03`, `AUD-05`, `AUD-06`; P2 — `AUD-11` (разблокирует P1 `AUD-08`), `AUD-10`, `AUD-12`, `AUD-14`, `AUD-16`, `AUD-17`, `AUD-18`; P3 — `AUD-24`.
+**Первая выполнимая очередь (без блокеров):** P1 — `AUD-02`, `AUD-05`, `AUD-06`, `AUD-07`; P2 — `AUD-11` (разблокирует P1 `AUD-08`), `AUD-10`, `AUD-13`, `AUD-14`, `AUD-16`, `AUD-17`, `AUD-18`; P3 — `AUD-24`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
-| [AUD-01](#aud-01) | P1 | Продукт (hook/router, гонка + форки) | нет | [#4](https://github.com/snaplyze/epic-games-fedora/issues/4) | OPEN |
+| [AUD-01](#aud-01) | P1 | Продукт (hook/router, гонка + форки) | нет | [#4](https://github.com/snaplyze/epic-games-fedora/issues/4) | DONE |
 | [AUD-02](#aud-02) | P1 | Продукт (systemd `.path`/`.service`) | `AUD-01` | [#5](https://github.com/snaplyze/epic-games-fedora/issues/5) | OPEN |
-| [AUD-03](#aud-03) | P1 | Данные (`umu-database.csv` RFC 4180) | нет | [#6](https://github.com/snaplyze/epic-games-fedora/issues/6) | OPEN |
+| [AUD-03](#aud-03) | P1 | Данные (`umu-database.csv` RFC 4180) | нет | [#6](https://github.com/snaplyze/epic-games-fedora/issues/6) | DONE |
 | [AUD-04](#aud-04) | P1 | Доставка (мульти-Fedora релизы) | `AUD-06`, `AUD-09` | [#7](https://github.com/snaplyze/epic-games-fedora/issues/7) | OPEN |
 | [AUD-05](#aud-05) | P1 | CI (`install-test` в чистом контейнере) | нет | [#8](https://github.com/snaplyze/epic-games-fedora/issues/8) | OPEN |
 | [AUD-06](#aud-06) | P1 | Тесты + данные (`epic-games-update`) | нет | [#9](https://github.com/snaplyze/epic-games-fedora/issues/9) | OPEN |
@@ -42,7 +42,7 @@
 | [AUD-09](#aud-09) | P1 | CI (стоимость `Package` и `Build RPM`) | `AUD-05`, `AUD-06`, `AUD-07` | [#12](https://github.com/snaplyze/epic-games-fedora/issues/12) | OPEN |
 | [AUD-10](#aud-10) | P2 | Данные (`proton.conf` + атомарный `save`) | нет | [#13](https://github.com/snaplyze/epic-games-fedora/issues/13) | OPEN |
 | [AUD-11](#aud-11) | P2 | Продукт + тесты (`tray`, `LD_LIBRARY_PATH`, `launch`) | нет | [#14](https://github.com/snaplyze/epic-games-fedora/issues/14) | OPEN |
-| [AUD-12](#aud-12) | P2 | Продукт (`router` `--`, `-f && -x`, `notify-send`) | нет | [#15](https://github.com/snaplyze/epic-games-fedora/issues/15) | OPEN |
+| [AUD-12](#aud-12) | P2 | Продукт (`router` `--`, `-f && -x`, `notify-send`) | нет | [#15](https://github.com/snaplyze/epic-games-fedora/issues/15) | DONE |
 | [AUD-13](#aud-13) | P2 | Проверки в рантайме (`parse_status`, `--list`, `apply --status`) | `AUD-01` | [#16](https://github.com/snaplyze/epic-games-fedora/issues/16) | OPEN |
 | [AUD-14](#aud-14) | P2 | Данные (`installations.jsonl`, `catalog-cache.json`) | нет | [#17](https://github.com/snaplyze/epic-games-fedora/issues/17) | OPEN |
 | [AUD-15](#aud-15) | P2 | Данные (`protons.rs`: VDF, `version`, `X_OK`, симлинки) | `AUD-07` | [#18](https://github.com/snaplyze/epic-games-fedora/issues/18) | OPEN |
@@ -71,7 +71,8 @@
   - *Путь и нагрузка:* `epic-games-proton-hook apply` (initial и idempotent) при `1 / 5 / 20 / 50` runtime.
   - *Инварианты:* безопасный откат на `proton.epic` при удалении пакета/сбое, формат stdout `status` (`<runtime>\tactive|inactive|incomplete`), `shellcheck -s bash`.
   - *Базовый замер (снимок `b3d6e54`, медиана из 5):* initial `13.00 / 44.04 / 158.00 / 376.20 ms`, idempotent `10.18 / 29.73 / 92.30 / 225.71 ms` (~4.4 ms/runtime).
-  - *Целевой предел:* цель не задана: нужно решение владельца.
+  - *Целевой предел:* 0 внешних форков на runtime на idempotent-пути `apply` и ≥4× ускорение на `N=50` (принято с разрешения владельца от 2026-12-05).
+  - *Замер до/после (`main 4021e01` vs реализация, медиана из 5 на хосте):* idempotent `15.30 / 38.86 / 128.76 / 307.70 ms` → `9.53 / 10.59 / 16.82 / 30.16 ms` (`10.2×` быстрее на `N=50`, 0 форков/runtime); компромисс на однократном initial (атомарное `mktemp+cp+mv` вместо небезопасного `mv`): `20.28 / 62.26 / 221.95 / 541.55 ms` → `21.65 / 78.69 / 280.54 / 724.73 ms`.
   - *Способ сравнения:* тот же бенчмарк в неизменяемом снимке на `1 / 5 / 20 / 50` runtime без конкурирующей нагрузки (медиана и p95 до/после).
   - *Что удаляется:* фиксированный `.epic-games-fedora-tmp`, прямая последовательность `mv "$proton" "$original"` + `write_stub`, per-runtime форки `basename`/`grep`/`cat`/`$(stub_text)` на горячем idempotent-пути, повторный обход готовых runtime в `--wait`.
 - **Результат и решение (M; риски: низкие — добавить `/usr/bin/flock` в `spec`, сохранить совместимость тестов):**
@@ -80,7 +81,7 @@
   3. В `epic-games-proton-router` добавить охранник `EPIC_GAMES_PROTON_ROUTER_ACTIVE=1` (выход с ошибкой и записью в лог при повторном входе).
   4. Предвычислить `expected_stub`, читать `$proton` встроенным bash (`IFS= read -rd ''`), в `--wait` пропускать готовые каталоги (`done_dirs`) и использовать backoff (`0.2s → 0.5s → 1s → 2s → 5s`) с отсечкой зависших неполных каталогов.
 - **Приёмка:** 10 параллельных `apply` на свежем runtime завершаются с кодом 0 без порчи `proton.epic`; оборванное состояние без `proton` восстанавливается; при заглушке в `proton.epic` `status` не показывает `active`, роутер завершается за 1 шаг; бенчмарк до/после показывает устранение O(N)-форков на idempotent-пути; `shellcheck -s bash`/`-s sh` чист.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: взять первым в P1; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `flock`, атомарные `mktemp+cp+mv`/`write_stub` с уборкой tmp при сигнале, отклонение симлинков, восстановление без `proton`, `EPIC_GAMES_PROTON_ROUTER_ACTIVE=1`, 0 форков/runtime, `--wait` backoff (`0.2..5s`) с контролем размера+mtime (`120s`), `Requires`/`BuildRequires: /usr/bin/flock`; проверка: PASS (`shellcheck`, `tests/proton-hook-test.sh` 43/43, бенчмарк `10.2×` на `N=50`).
 
 #### AUD-02
 **Активировать `epic-games-fedora-proton-hook.path` в текущей пользовательской сессии после установки и останавливать `.service` при удалении**
@@ -100,7 +101,7 @@
 - **Влияние:** игры с запятой/кавычками в названии (или CRLF в базе) в DW-Proton, GE-Proton, Proton-CachyOS теряют игровые `protonfixes`.
 - **Результат и решение (S; риски: низкие — сохранить `shellcheck -s sh` и совместимость с `gawk`):** заменить `awk -F,` на разбор первых 4 полей RFC 4180 CSV (кавычки `""`, `sub(/\r$/, "")`, передача `app_name` через `ENVIRON`, префильтр `index($0, app)` до разбора полей); при нечитаемом `umu-database.csv` писать предупреждение в `proton.log`.
 - **Приёмка:** тесты в `tests/proton-hook-test.sh` покрывают запятую в кавычках, `""`, поля в кавычках `"egs"`/`"<app>"`, 4-колоночный CRLF без `\r`, фоллбэк `umu-default` и сохранение заданного `UMU_ID`; `shellcheck -s sh` чист.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать сразу в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: RFC 4180 CSV-парсер первых 4 полей в `epic-games-proton-router` (`ENVIRON`, `""`, CRLF, префильтр, `[ -f && -r ]`) + лог при нечитаемом файле; проверка: PASS (`shellcheck -s sh`, 7 CSV-кейсов в `tests/proton-hook-test.sh`).
 
 #### AUD-04
 **Поддержать несколько активных стабильных версий Fedora в релизах и проверять совпадение версии Fedora в `epic-games-update`**
@@ -208,7 +209,7 @@
 - **Влияние и результат:** исключены зависшие фоновые процессы в GNOME, дубли уведомлений (TOCTOU `hint-shown`), подстановка CLI-флагов и падение на каталоге вместо файла `proton`.
 - **Решение (S; риски: низкие — сохранить `shellcheck -s sh`):** `--` во все `dirname`/`basename`/`notify-send`; `[ ! -f "$choice/proton" ] || [ ! -x "$choice/proton" ]`; в `hint_choice` фильтр глаголов (`run|waitforexitandrun`), валидация `app_name` (не пусто/`unknown`/`.`/`..`, без `/` и `\n`), атомарный маркер `(set -C; : >"$hint_dir/$app_name") 2>/dev/null || return 0`, `timeout 120` для `notify-send`.
 - **Приёмка:** тесты в `proton-hook-test.sh` покрывают каталог вместо файла `proton`, `/games/-u=critical`, `STEAM_COMPAT_DATA_PATH` на `-`, глагол `getcompatpath`, параллельный старт (1 уведомление) и `timeout`.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: можно брать в первой очереди; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `--` во всех `dirname`/`basename`/`notify-send`/`mkdir`, `[ -f && -x ]`, фильтр глаголов `run|waitforexitandrun`, валидация `app_name`, атомарный маркер `set -C`, `timeout 120`; проверка: PASS (`shellcheck -s sh`, 8 кейсов в `tests/proton-hook-test.sh`).
 
 #### AUD-13
 **Исправить агрегацию `epic::parse_status()`, сделать `epic-games-proton --list` read-only и объединить двойной вызов `apply`+`status` в `apply_hook()`**

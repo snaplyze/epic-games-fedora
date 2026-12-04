@@ -14,118 +14,252 @@
 set -euo pipefail
 
 runtime_root="$HOME/.local/share/com.epicgames.eglv2/compat/runtime"
-router="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/epic-games-proton-router"
+self_path=$(readlink -f -- "${BASH_SOURCE[0]}")
+router="${self_path%/*}/epic-games-proton-router"
 stub_marker="# epic-games-fedora proton stub"
 # Обёртка из ручной настройки до epic-games-fedora (epic-dw-proton), её переносим.
 legacy_marker="# epic-dw-proton wrapper"
 wait_limit_seconds=900
-wait_step_seconds=5
+stale_incomplete_seconds=120
+wait_backoff=(0.2 0.5 1 2 5)
 
 case $router in
   *"'"*) echo "epic-games-proton-hook: invalid router path: $router" >&2; exit 1 ;;
 esac
 
-runtimes() {
-  local dir
+expected_stub="#!/bin/sh
+${stub_marker}
+# Создано epic-games-proton-hook. Оригинальный Proton от Epic: proton.epic рядом.
+router='${router}'
+if [ -x \"\$router\" ]; then
+  exec \"\$router\" \"\$0\" \"\$@\"
+fi
+exec \"\$(dirname -- \"\$0\")/proton.epic\" \"\$@\"
+"
+
+lock_fd=""
+active_tmp=""
+_read_buf=""
+runtime_dirs=()
+
+cleanup() {
+  if [[ -n ${active_tmp:-} ]]; then
+    rm -f -- "$active_tmp"
+    active_tmp=""
+  fi
+  release_lock
+}
+trap cleanup EXIT INT TERM
+
+acquire_lock() {
+  local lock_dir
+  if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -w $XDG_RUNTIME_DIR ]]; then
+    lock_dir="$XDG_RUNTIME_DIR/epic-games-fedora"
+  else
+    lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/epic-games-fedora"
+  fi
+  mkdir -p -- "$lock_dir"
+  exec {lock_fd}>"$lock_dir/proton-hook.lock"
+  flock "$lock_fd"
+}
+
+release_lock() {
+  if [[ -n ${lock_fd:-} ]]; then
+    exec {lock_fd}>&-
+    lock_fd=""
+  fi
+}
+
+collect_runtimes() {
+  runtime_dirs=()
+  [[ -d $runtime_root && ! -L $runtime_root ]] || return 0
+  local dir name
   shopt -s nullglob
   for dir in "$runtime_root"/*/; do
     dir=${dir%/}
-    [[ $(basename "$dir") == .* ]] && continue
-    printf '%s\n' "$dir"
+    name=${dir##*/}
+    [[ $name == .* ]] && continue
+    runtime_dirs+=("$dir")
   done
+  shopt -u nullglob
+}
+
+read_prefix() {
+  local file=$1
+  _read_buf=""
+  [[ -f $file && ! -L $file ]] || return 1
+  IFS= read -r -n 4096 -d '' _read_buf <"$file" || true
 }
 
 has_marker() {
-  [[ -f $1 ]] && grep -qxF "$2" "$1"
+  local file=$1 marker=$2
+  read_prefix "$file" || return 1
+  [[ $'\n'"$_read_buf"$'\n' == *$'\n'"$marker"$'\n'* ]]
 }
 
-stub_text() {
-  cat <<EOF
-#!/bin/sh
-$stub_marker
-# Создано epic-games-proton-hook. Оригинальный Proton от Epic: proton.epic рядом.
-router='$router'
-if [ -x "\$router" ]; then
-  exec "\$router" "\$0" "\$@"
-fi
-exec "\$(dirname "\$0")/proton.epic" "\$@"
-EOF
+valid_original() {
+  local file=$1
+  [[ -f $file && ! -L $file && -r $file && -x $file ]] || return 1
+  ! has_marker "$file" "$stub_marker"
 }
 
 write_stub() {
-  local target=$1 tmp="$1.epic-games-fedora-tmp"
-  stub_text >"$tmp"
-  chmod 0755 "$tmp"
-  mv -f "$tmp" "$target"
+  local target=$1 dir tmp
+  dir=${target%/*}
+  tmp=$(mktemp "$dir/.proton.stub.XXXXXX")
+  active_tmp=$tmp
+  if ! printf '%s' "$expected_stub" >"$tmp" || ! chmod 0755 "$tmp" || ! mv -f -- "$tmp" "$target"; then
+    rm -f -- "$tmp"
+    active_tmp=""
+    return 1
+  fi
+  active_tmp=""
 }
 
-# Готов ли runtime: Epic уже положил proton и version.
+install_original_from() {
+  local src=$1 dst=$2 dir tmp
+  dir=${dst%/*}
+  tmp=$(mktemp "$dir/.proton.epic.XXXXXX")
+  active_tmp=$tmp
+  if ! cp -p -- "$src" "$tmp" || ! chmod 0755 "$tmp" || has_marker "$tmp" "$stub_marker" || ! mv -f -- "$tmp" "$dst"; then
+    rm -f -- "$tmp"
+    active_tmp=""
+    return 1
+  fi
+  active_tmp=""
+}
+
+# Готов ли runtime: Epic уже положил исполняемый proton и version (либо осталось
+# восстановить stub поверх валидного proton.epic).
 is_ready() {
-  [[ -f $1/version && -f $1/proton ]]
+  local dir=$1
+  [[ -d $dir && ! -L $dir ]] || return 1
+  [[ -f $dir/version && ! -L $dir/version ]] || return 1
+  if [[ -f $dir/proton && ! -L $dir/proton && -x $dir/proton ]]; then
+    return 0
+  fi
+  [[ ! -e $dir/proton && ! -L $dir/proton ]] && valid_original "$dir/proton.epic"
 }
 
 apply_dir() {
-  local dir=$1 proton="$1/proton" original="$1/proton.epic"
+  local dir=$1 proton="$1/proton" original="$1/proton.epic" proton_content
+
+  if [[ -L $dir || -L $proton || -L $original || -L $dir/version ]]; then
+    echo "epic-games-proton-hook: refusing to touch symlink in $dir" >&2
+    return 0
+  fi
+
+  if [[ ! -e $proton ]]; then
+    if valid_original "$original"; then
+      write_stub "$proton"
+      echo "epic-games-proton-hook: Proton stub restored: $dir"
+    fi
+    return 0
+  fi
 
   if has_marker "$proton" "$stub_marker"; then
-    if [[ ! -f $original ]]; then
-      echo "epic-games-proton-hook: $dir has the stub but no proton.epic; leaving it as is" >&2
+    proton_content=$_read_buf
+    if ! valid_original "$original"; then
+      echo "epic-games-proton-hook: $dir has the stub but no valid proton.epic; leaving it as is" >&2
       return 0
     fi
-    if [[ $(stub_text) != "$(cat "$proton")" ]]; then
+    if [[ $proton_content != "$expected_stub" ]]; then
       write_stub "$proton"
     fi
     return 0
   fi
 
   if has_marker "$proton" "$legacy_marker"; then
-    if [[ ! -f $dir/proton.ge-orig ]]; then
-      echo "epic-games-proton-hook: $dir has the old wrapper without proton.ge-orig; leaving it as is" >&2
+    if [[ -L $dir/proton.ge-orig ]] || ! valid_original "$dir/proton.ge-orig"; then
+      echo "epic-games-proton-hook: $dir has the old wrapper without valid proton.ge-orig; leaving it as is" >&2
       return 0
     fi
-    mv -f "$dir/proton.ge-orig" "$original"
+    install_original_from "$dir/proton.ge-orig" "$original"
+    write_stub "$proton"
+    rm -f -- "$dir/proton.ge-orig"
   else
-    # Свежий или заново распакованный Proton от Epic.
-    mv -f "$proton" "$original"
+    # Свежий или заново распакованный Proton от Epic: копируем оригинал до замены
+    # stub, чтобы не было окна ENOENT между mv и записью заглушки.
+    install_original_from "$proton" "$original"
+    write_stub "$proton"
   fi
-  write_stub "$proton"
   echo "epic-games-proton-hook: Proton selection installed: $dir"
 }
 
 cmd_apply() {
-  local wait=0 waited=0 dir pending
+  local wait=0 start_sec=$SECONDS step_idx=0 dir pending sig since now
+  local -A done_dirs=()
+  local -A stale_sig=()
+  local -A stale_since=()
+
   [[ ${1:-} == --wait ]] && wait=1
+
   while :; do
     pending=0
-    while IFS= read -r dir; do
+    acquire_lock
+    collect_runtimes
+    for dir in "${runtime_dirs[@]}"; do
+      [[ -n ${done_dirs[$dir]:-} ]] && continue
+      if [[ -L $dir || -L $dir/proton || -L $dir/proton.epic || -L $dir/version ]]; then
+        echo "epic-games-proton-hook: refusing to touch symlink in $dir" >&2
+        done_dirs[$dir]=1
+        continue
+      fi
       if is_ready "$dir"; then
         apply_dir "$dir"
-      else
-        pending=1
+        done_dirs[$dir]=1
+      elif ((wait)); then
+        now=$SECONDS
+        # Учитываем и размер дерева (распаковка files/...), и mtime каталога.
+        sig=$(du -sk -- "$dir" 2>/dev/null || true)
+        sig="${sig%%[[:space:]]*}:$(stat -c '%Y' -- "$dir" 2>/dev/null || echo 0)"
+        if [[ ${stale_sig[$dir]:-} != "$sig" ]]; then
+          stale_sig[$dir]=$sig
+          stale_since[$dir]=$now
+          pending=1
+        else
+          since=${stale_since[$dir]}
+          if ((now - since >= stale_incomplete_seconds)); then
+            echo "epic-games-proton-hook: $dir stayed incomplete for ${stale_incomplete_seconds} s; skipping" >&2
+            done_dirs[$dir]=1
+          else
+            pending=1
+          fi
+        fi
       fi
-    done < <(runtimes)
+    done
+    release_lock
+
     ((wait && pending)) || return 0
-    if ((waited >= wait_limit_seconds)); then
+    if ((SECONDS - start_sec >= wait_limit_seconds)); then
       echo "epic-games-proton-hook: Epic did not finish unpacking Proton within ${wait_limit_seconds} s" >&2
       return 0
     fi
-    sleep "$wait_step_seconds"
-    waited=$((waited + wait_step_seconds))
+    sleep "${wait_backoff[step_idx]}"
+    if ((step_idx + 1 < ${#wait_backoff[@]})); then
+      step_idx=$((step_idx + 1))
+    fi
   done
 }
 
 cmd_status() {
   local dir state
-  while IFS= read -r dir; do
-    if has_marker "$dir/proton" "$stub_marker" && [[ -f $dir/proton.epic ]]; then
-      state=active
+  collect_runtimes
+  for dir in "${runtime_dirs[@]}"; do
+    if [[ -d $dir && ! -L $dir && -f $dir/version && ! -L $dir/version && -x $dir/proton ]] &&
+      has_marker "$dir/proton" "$stub_marker"; then
+      if valid_original "$dir/proton.epic"; then
+        state=active
+      else
+        state=incomplete
+      fi
     elif is_ready "$dir"; then
       state=inactive
     else
       state=incomplete
     fi
-    printf '%s\t%s\n' "$(basename "$dir")" "$state"
-  done < <(runtimes)
+    printf '%s\t%s\n' "${dir##*/}" "$state"
+  done
 }
 
 case "${1:-}" in

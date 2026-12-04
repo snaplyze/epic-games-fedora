@@ -12,6 +12,8 @@ trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_RUNTIME_DIR="$work/run"
+mkdir -p "$XDG_RUNTIME_DIR"
 unset UMU_ID STORE WAYLAND_DISPLAY DISPLAY STEAM_COMPAT_INSTALL_PATH
 # Уведомление на английском, русский проверяется отдельно.
 unset LANGUAGE LC_ALL LC_MESSAGES
@@ -21,16 +23,30 @@ fake_bin="$work/bin"
 mkdir -p "$fake_bin"
 cat >"$fake_bin/notify-send" <<NOTIFY
 #!/bin/sh
+after_dash=0
 for arg; do
-  case \$arg in --*) ;; *) printf '%s\n' "\$arg" >>'$work/notify.log'; break ;; esac
+  if [ "\$after_dash" = 1 ]; then
+    printf '%s\n' "\$arg" >>'$work/notify.log'
+    break
+  fi
+  case \$arg in
+    --) after_dash=1 ;;
+    -*) ;;
+    *) printf '%s\n' "\$arg" >>'$work/notify.log'; break ;;
+  esac
 done
 echo choose
 NOTIFY
+cat >"$fake_bin/timeout" <<TIMEOUT
+#!/bin/sh
+printf '%s\n' "\$1" >>'$work/timeout.log'
+exec /usr/bin/timeout "\$@"
+TIMEOUT
 cat >"$fake_bin/epic-games-proton" <<OPEN
 #!/bin/sh
-: >'$work/opened'
+printf '%s\n' "\${EPIC_GAMES_PROTON_ROUTER_ACTIVE:-unset}" >'$work/opened'
 OPEN
-chmod 0755 "$fake_bin/notify-send" "$fake_bin/epic-games-proton"
+chmod 0755 "$fake_bin/notify-send" "$fake_bin/timeout" "$fake_bin/epic-games-proton"
 export PATH="$fake_bin:$PATH"
 runtime_root="$HOME/.local/share/com.epicgames.eglv2/compat/runtime"
 app=525aa0efd70f4399b9f64bcd2a5b38c7
@@ -77,8 +93,7 @@ plain="$work/protons/Proton 10.0"
 fake_proton "$plain" valve
 
 # Незаконченная распаковка: нет version.
-mkdir -p "$runtime_root/GE-Proton11-1"
-touch "$runtime_root/GE-Proton11-1/proton"
+fake_proton "$runtime_root/GE-Proton11-1" epic-ge11
 
 "$hook" apply >/dev/null
 check "status после apply" "$(printf 'GE-Proton10-34\tactive\nGE-Proton11-1\tincomplete')" "$("$hook" status)"
@@ -151,7 +166,7 @@ rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
 run_game >/dev/null
 wait_for_file "$work/opened" || true
 check "подсказка при первом запуске" "ZenlessZoneZero is running on Epic's GE-Proton" "$(cat "$work/notify.log" 2>/dev/null)"
-check "кнопка в подсказке открывает окно" "yes" "$([[ -e $work/opened ]] && echo yes)"
+check "кнопка в подсказке открывает окно без флага рекурсии" "unset" "$(cat "$work/opened" 2>/dev/null)"
 rm -f "$work/notify.log"
 run_game >/dev/null
 sleep 1
@@ -167,6 +182,154 @@ rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
 run_game >/dev/null
 sleep 1
 check "свой Proton у игры: без подсказки" "" "$(cat "$work/notify.log" 2>/dev/null)"
+unset WAYLAND_DISPLAY STEAM_COMPAT_INSTALL_PATH
+
+# --- AUD-01: гонки, атомарность, симлинки, рекурсия, неисполняемый proton ---
+race_dir="$runtime_root/GE-Proton-Race"
+fake_proton "$race_dir" epic-race
+echo "1 GE-Proton-Race" >"$race_dir/version"
+race_pids=()
+race_rc=0
+for _ in $(seq 1 10); do
+  "$hook" apply >/dev/null 2>&1 &
+  race_pids+=("$!")
+done
+for pid in "${race_pids[@]}"; do
+  wait "$pid" || race_rc=1
+done
+check "10 параллельных apply завершились без ошибок" "0" "$race_rc"
+check "после гонки proton.epic содержит оригинал, а не заглушку" "yes" \
+  "$(grep -q epic-race "$race_dir/proton.epic" && ! grep -q '# epic-games-fedora proton stub' "$race_dir/proton.epic" && echo yes)"
+shopt -s nullglob
+race_leftovers=("$race_dir"/.proton.*)
+shopt -u nullglob
+check "после гонки нет остаточных временных файлов" "0" "${#race_leftovers[@]}"
+
+# Оборванное состояние: есть version и proton.epic, нет proton.
+broken_dir="$runtime_root/GE-Proton-Recover"
+fake_proton "$broken_dir" epic-recover
+mv "$broken_dir/proton" "$broken_dir/proton.epic"
+echo "1 GE-Proton-Recover" >"$broken_dir/version"
+"$hook" apply >/dev/null
+recover_status=$("$hook" status)
+check "восстановление состояния без proton" "yes" \
+  "$(grep -q '# epic-games-fedora proton stub' "$broken_dir/proton" && grep -qxF "$(printf 'GE-Proton-Recover\tactive')" <<<"$recover_status" && echo yes)"
+
+# Повреждённый proton.epic (содержит заглушку): status != active, роутер не зацикливается.
+rm -f "$conf"
+loop_dir="$runtime_root/GE-Proton-Loop"
+mkdir -p "$loop_dir"
+cp "$runtime_root/GE-Proton10-34/proton" "$loop_dir/proton"
+cp "$runtime_root/GE-Proton10-34/proton" "$loop_dir/proton.epic"
+chmod 0755 "$loop_dir/proton" "$loop_dir/proton.epic"
+echo "1 GE-Proton-Loop" >"$loop_dir/version"
+loop_status=$("$hook" status | awk -F'\t' '$1 == "GE-Proton-Loop" { print $2 }')
+check "при заглушке в proton.epic status не active" "no" "$([[ $loop_status == active ]] && echo yes || echo no)"
+rm -f "$XDG_STATE_HOME/epic-games-fedora/proton.log"
+set +e
+/usr/bin/timeout 5 "$loop_dir/proton" waitforexitandrun 'C:\loop.exe' >/dev/null 2>&1
+loop_rc=$?
+set -e
+check "роутер прерывает рекурсию без таймаута (rc=1)" "1" "$loop_rc"
+check "рекурсия записана в лог" "yes" "$(grep -qi 'recursive' "$XDG_STATE_HOME/epic-games-fedora/proton.log" 2>/dev/null && echo yes)"
+rm -rf "$loop_dir"
+
+# Симлинк вместо proton и неисполняемый proton отклоняются.
+sym_target="$work/sym-target"
+printf '#!/bin/sh\necho untouched\n' >"$sym_target"
+chmod 0755 "$sym_target"
+sym_dir="$runtime_root/GE-Proton-Symlink"
+mkdir -p "$sym_dir"
+ln -s "$sym_target" "$sym_dir/proton"
+echo "1 GE-Proton-Symlink" >"$sym_dir/version"
+"$hook" apply >/dev/null 2>&1
+check "симлинк proton не перезаписывается и не активируется" "yes" \
+  "$([[ -L $sym_dir/proton ]] && grep -q untouched "$sym_target" && ! "$hook" status | grep -qxF "$(printf 'GE-Proton-Symlink\tactive')" && echo yes)"
+rm -rf "$sym_dir"
+
+noexec_dir="$runtime_root/GE-Proton-NoExec"
+mkdir -p "$noexec_dir"
+printf '#!/bin/sh\necho noexec\n' >"$noexec_dir/proton"
+chmod 0644 "$noexec_dir/proton"
+echo "1 GE-Proton-NoExec" >"$noexec_dir/version"
+"$hook" apply >/dev/null 2>&1
+check "неисполняемый proton считается incomplete" "incomplete" \
+  "$("$hook" status | awk -F'\t' '$1 == "GE-Proton-NoExec" { print $2 }')"
+rm -rf "$noexec_dir"
+
+# --- AUD-03: RFC 4180 CSV и CRLF в umu-database.csv ---
+{
+  printf 'Zenless Zone Zero,egs,%s,umu-825cd0b5286c404289d456d47561cc1a,,,\n' "$app"
+  printf '"Alan Wake, Remastered",egs,app_comma,umu-999999,,,\n'
+  printf '"Game ""Quoted"", Deluxe","egs","app_quoted","umu-777777",,,\n'
+  printf 'Short Game,egs,app_crlf,umu-444444\r\n'
+} >"$dw/protonfixes/umu-database.csv"
+printf 'default=%s\n' "$dw" >"$conf"
+
+check "CSV: запятая в кавычках" "dw|waitforexitandrun C:\\game.exe -arg|umu-999999|egs" \
+  "$(STEAM_COMPAT_DATA_PATH="$work/compat/app_comma" run_game)"
+check "CSV: экранированные кавычки и поля в кавычках" "dw|waitforexitandrun C:\\game.exe -arg|umu-777777|egs" \
+  "$(STEAM_COMPAT_DATA_PATH="$work/compat/app_quoted" run_game)"
+check "CSV: 4 колонки с CRLF без \\r" "dw|waitforexitandrun C:\\game.exe -arg|umu-444444|egs" \
+  "$(STEAM_COMPAT_DATA_PATH="$work/compat/app_crlf" run_game)"
+check "CSV: фоллбэк umu-default при отсутствии в базе" "dw|waitforexitandrun C:\\game.exe -arg|umu-default|egs" \
+  "$(STEAM_COMPAT_DATA_PATH="$work/compat/app_missing" run_game)"
+check "CSV: сохранён заданный UMU_ID" "dw|waitforexitandrun C:\\game.exe -arg|umu-preset|" \
+  "$(UMU_ID=umu-preset STEAM_COMPAT_DATA_PATH="$work/compat/app_comma" run_game)"
+
+chmod 000 "$dw/protonfixes/umu-database.csv"
+rm -f "$XDG_STATE_HOME/epic-games-fedora/proton.log"
+check "CSV: нечитаемый файл откатывает на umu-default" "dw|waitforexitandrun C:\\game.exe -arg|umu-default|egs" \
+  "$(STEAM_COMPAT_DATA_PATH="$work/compat/app_comma" run_game)"
+check "CSV: нечитаемый файл логируется" "yes" \
+  "$(grep -q 'umu-database.csv' "$XDG_STATE_HOME/epic-games-fedora/proton.log" 2>/dev/null && echo yes)"
+chmod 0644 "$dw/protonfixes/umu-database.csv"
+
+# --- AUD-12: --, -f && -x, глаголы/app_name, атомарный hint-shown, timeout ---
+dir_proton="$work/protons/DirProton"
+mkdir -p "$dir_proton/proton"
+printf 'default=%s\n' "$dir_proton" >"$conf"
+check "каталог вместо файла proton: откат на Epic" "epic-ge-new|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
+
+printf 'game.-dash-app=%s\n' "$plain" >"$conf"
+dash_err="$work/dash.err"
+dash_out=$(STEAM_COMPAT_DATA_PATH="-dash-app" run_game 2>"$dash_err")
+check "STEAM_COMPAT_DATA_PATH начинающийся с - маршрутизируется по app_name" "valve|waitforexitandrun C:\\game.exe -arg||" "$dash_out"
+check "STEAM_COMPAT_DATA_PATH начинающийся с - без ошибок в stderr" "" "$(cat "$dash_err")"
+
+export WAYLAND_DISPLAY=test-display
+rm -f "$conf" "$work/notify.log" "$work/opened" "$work/timeout.log"
+rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
+
+# Служебный глагол getcompatpath не тратит подсказку.
+STEAM_COMPAT_INSTALL_PATH=/games/TestGame "$runtime_root/GE-Proton10-34/proton" getcompatpath >/dev/null
+check "служебный глагол getcompatpath не создаёт hint-shown" "no" \
+  "$([[ -e $XDG_STATE_HOME/epic-games-fedora/hint-shown/$app ]] && echo yes || echo no)"
+
+# Невалидный app_name (unknown) не тратит подсказку.
+(unset STEAM_COMPAT_DATA_PATH; STEAM_COMPAT_INSTALL_PATH=/games/TestGame run_game >/dev/null)
+check "unknown app_name не создаёт hint-shown/unknown" "no" \
+  "$([[ -e $XDG_STATE_HOME/epic-games-fedora/hint-shown/unknown ]] && echo yes || echo no)"
+
+# Игра с именем -u=critical (начинается с -) передаётся в notify-send после -- и через timeout.
+STEAM_COMPAT_INSTALL_PATH='/games/-u=critical' run_game >/dev/null
+wait_for_file "$work/notify.log" || true
+check "имя игры -u=critical не трактуется как опция notify-send" "-u=critical is running on Epic's GE-Proton" \
+  "$(cat "$work/notify.log" 2>/dev/null)"
+check "notify-send запущен через timeout" "120" "$(head -n 1 "$work/timeout.log" 2>/dev/null)"
+
+# Параллельный старт одной игры даёт ровно 1 уведомление.
+rm -f "$work/notify.log" "$work/opened"
+rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
+p_pids=()
+for _ in $(seq 1 5); do
+  STEAM_COMPAT_INSTALL_PATH=/games/ParallelGame "$runtime_root/GE-Proton10-34/proton" waitforexitandrun 'C:\p.exe' >/dev/null &
+  p_pids+=("$!")
+done
+for pid in "${p_pids[@]}"; do wait "$pid"; done
+wait_for_file "$work/notify.log" || true
+sleep 0.3
+check "5 параллельных стартов дают ровно 1 подсказку" "1" "$(wc -l <"$work/notify.log" 2>/dev/null || echo 0)"
 unset WAYLAND_DISPLAY STEAM_COMPAT_INSTALL_PATH
 
 if ((failures)); then
