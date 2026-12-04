@@ -10,6 +10,39 @@
 
 set -u
 
+# Убираем каталог подменной библиотеки трея из LD_LIBRARY_PATH, не затрагивая
+# остальные пользовательские пути, чтобы она не утекала в Proton/игры и окно выбора.
+strip_tray_ld_path() {
+  [ -n "${LD_LIBRARY_PATH+x}" ] || return 0
+  case $- in
+    *f*) had_noglob=1 ;;
+    *) had_noglob=0; set -f ;;
+  esac
+  old_ifs=$IFS
+  IFS=:
+  new_ld=""
+  # shellcheck disable=SC2086 # намеренное разбиение по IFS=: при отключённом globbing
+  for seg in $LD_LIBRARY_PATH; do
+    norm=$seg
+    while [ "${norm%/}" != "$norm" ] && [ "$norm" != / ]; do
+      norm=${norm%/}
+    done
+    case $norm in
+      "" | /usr/lib64/epic-games-fedora/tray) ;;
+      *) new_ld=${new_ld:+$new_ld:}$seg ;;
+    esac
+  done
+  IFS=$old_ifs
+  [ "$had_noglob" = 1 ] || set +f
+  if [ -n "$new_ld" ]; then
+    LD_LIBRARY_PATH=$new_ld
+    export LD_LIBRARY_PATH
+  else
+    unset LD_LIBRARY_PATH
+  fi
+}
+strip_tray_ld_path
+
 stub=$1
 shift
 verb=${1:-}

@@ -146,6 +146,7 @@ install -dm0755 %{buildroot}%{_sharedstatedir}/epic-games-fedora
 %check
 cd %{srcname}
 tests/proton-hook-test.sh
+tests/launch-test.sh
 (cd proton-gui && cargo test --release --offline --locked)
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 
@@ -163,12 +164,12 @@ fi
 
 %preun
 %systemd_preun epic-games-fedora-update.timer epic-games-fedora-update.service
-%systemd_user_preun epic-games-fedora-proton-hook.path
+%systemd_user_preun epic-games-fedora-proton-hook.path epic-games-fedora-proton-hook.service
 
 %postun
 # Без перезапуска: обновление ставит сама epic-games-fedora-update.service.
 %systemd_postun epic-games-fedora-update.timer epic-games-fedora-update.service
-%systemd_user_postun epic-games-fedora-proton-hook.path
+%systemd_user_postun epic-games-fedora-proton-hook.path epic-games-fedora-proton-hook.service
 
 %files
 %license %{srcname}/LICENSE
