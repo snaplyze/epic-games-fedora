@@ -1,17 +1,18 @@
 # План проекта `epic-games-fedora`
 
-Трекер: https://github.com/snaplyze/epic-games-fedora/issues; сверено 2026-12-05T00:55:00Z
+Трекер: https://github.com/snaplyze/epic-games-fedora/issues; сверено 2026-12-05T10:55:00Z
 
 ## Порядок этапов и вех
 
-1. **Аудит 2026-12-05** ([milestone/1](https://github.com/snaplyze/epic-games-fedora/milestone/1)) — единственный активный этап; порядок выполнения: `P1` → `P2` → `P3` с соблюдением зависимостей.
+1. **Аудит 2026-12-05** ([milestone/1](https://github.com/snaplyze/epic-games-fedora/milestone/1)) — **завершён и закрыт (25/25)**; порядок выполнения: `P1` → `P2` → `P3` с соблюдением зависимостей.
+2. **Постаудитная доставка (выполнено 2026-12-05):** OpenPGP-подпись релизов Ed25519 + проверка `gpgv`/`rpmkeys` в `epic-games-update` + защита ветки `main` и среды `release` (PR `#40`, релиз `v0.129.0-3.gitd00e274`); подписанный DNF-репозиторий на GitHub Pages (`repodata/repomd.xml.asc` + `xml:base` на GitHub Releases, среда `github-pages`) и автопроверка `tests/dnf-repo-test.sh` (PR `#42`, релиз `v0.129.0-4.gitd00e274`).
 
 ## Аудит 2026-12-05
 
 - **Паспорт:** дата `2026-12-05`; базовый коммит аудита `b3d6e54bb086da58d2e493c66116d4a943fb6ce8`; план упорядочен от `42fd23fb65509ec14543e7956e2b799afb49a435`.
 - **Видимость и правило 14:** репозиторий и трекер публичные (`snaplyze/epic-games-fedora`); подробности неустранённых уязвимостей безопасности не публикуются в плане, трекере и PR (переданы владельцу в итоге).
 - **Разграничение:** *продукт проверен* в неизменяемом снимке `b3d6e54` (`shellcheck`, `desktop-file-validate`, `tests/proton-hook-test.sh`, `systemd-analyze verify`, замеры `router`/`hook`, воспроизведение CSV/CRLF/`proton.conf`/`rpm.ver`) и по логам CI `Package` `47422096789`; *описание исправлено* в `README.md` (PR `#28`); *учтено* в плане — 25 задач (`AUD-01`..`AUD-25`) и 13 гипотез (`H-01`..`H-13`).
-- **Решения владельца (приняты с явного разрешения владельца от 2026-12-05):** для `AUD-04` выбран вариант GitHub Releases + матрица активных стабильных Fedora (`N`, `N-1`) + `SHA256SUMS.fc<VERSION_ID>` (фактический размер RPM `98.55 МБ` у порога 100 МБ git-файлов исключает git/GitHub Pages); для `AUD-23` подтверждены удаление legacy-ветки `epic-dw-proton` и уточнение `LICENSE:23-24`.
+- **Решения владельца (приняты с явного разрешения владельца от 2026-12-05):** для `AUD-04` выбран вариант GitHub Releases + матрица активных стабильных Fedora (`N`, `N-1`) + `SHA256SUMS.fc<VERSION_ID>` (фактический размер RPM `~102 МБ` у порога 100 МБ исключает хранение RPM в git/GitHub Pages; позже в PR `#42` поверх GitHub Releases добавлен лёгкий подписанный DNF-репозиторий на GitHub Pages с `xml:base`, хранящий только метаданные `repodata/`); для `AUD-23` подтверждены удаление legacy-ветки `epic-dw-proton` и уточнение `LICENSE:23-24`.
 
 ### Статус областей аудита
 

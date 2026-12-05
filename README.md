@@ -1,150 +1,173 @@
+<div align="center">
+
 # Epic Games Launcher for Fedora
 
-[![Package](https://github.com/snaplyze/epic-games-fedora/actions/workflows/package.yml/badge.svg)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/package.yml)
-[![Release](https://github.com/snaplyze/epic-games-fedora/actions/workflows/release.yml/badge.svg)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/release.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**Unofficial OpenPGP-signed RPM package and DNF repository for Fedora Linux (`x86_64`)**
+*System WebKitGTK 4.1 & native Wayland · Per-game Proton selection · Automatic updates*
 
-An unofficial RPM of the Epic Games Launcher for Fedora, maintained by
-[snaplyze](https://github.com/snaplyze). This project is not affiliated with or
-endorsed by Epic Games. The Epic Games Launcher and the EOS SDK inside the
-package remain proprietary Epic Games software.
+[![Latest release](https://img.shields.io/github/v/release/snaplyze/epic-games-fedora?style=flat-square&label=release&color=3c6eb4)](https://github.com/snaplyze/epic-games-fedora/releases/latest)
+[![Package CI](https://img.shields.io/github/actions/workflow/status/snaplyze/epic-games-fedora/package.yml?branch=main&style=flat-square&label=package)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/package.yml)
+[![Release pipeline](https://img.shields.io/github/actions/workflow/status/snaplyze/epic-games-fedora/release.yml?branch=main&style=flat-square&label=release%20pipeline)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/release.yml)
+[![Fedora N & N-1 x86_64](https://img.shields.io/badge/Fedora-N%20%26%20N--1%20%28x86__64%29-3c6eb4?style=flat-square&logo=fedora&logoColor=white)](https://snaplyze.github.io/epic-games-fedora/)
+[![Signed with OpenPGP and SLSA](https://img.shields.io/badge/signed-OpenPGP%20%2B%20SLSA-2ea043?style=flat-square)](#security-and-verification)
+[![MIT License (packaging)](https://img.shields.io/badge/license-MIT%20%28packaging%29-6e7681?style=flat-square)](LICENSE)
 
-![Proton selection window](docs/screenshots/proton-selection.png)
+[Quick Start](#quick-start) · [Features](#features) · [Choosing Proton](#choosing-proton) · [Security](#security-and-verification) · [Updates & Diagnostics](#updates-and-diagnostics) · [Building](#building-and-releases)
 
-## What you get
+<br>
 
-- **Epic Games Launcher in your app menu.** It is taken from the official
-  AppImage and runs on the system WebKitGTK 4.1, GTK 3 and libsoup 3, natively
-  on Wayland.
-- **Signed DNF repository & automatic updates.** Install via the project's
-  OpenPGP-signed DNF repository so `dnf upgrade` (and GNOME Software / Discover)
-  keeps the package current; an hourly timer also checks GitHub Releases and
-  installs newer versions automatically.
-- **Proton selection.** The "Epic Games: Proton selection" window opens right
-  from the Epic tray icon. In it you choose which Proton runs your games: the
-  GE-Proton that Epic downloads itself, DW-Proton, Proton-CachyOS, Proton from
-  Steam and others. You can set one Proton for all games or a separate one for
-  each game.
+<img src="docs/screenshots/proton-selection.png" alt="Epic Games: Proton selection window (GTK 4 / libadwaita)" width="680">
 
-The Proton selection window and notifications follow the system language:
-English, or Russian on a Russian locale.
+</div>
 
-## Installation
+---
 
-1. Add the signed DNF repository and install the package (works on active stable
-   Fedora releases, `x86_64`):
+## Quick Start
 
-   ```sh
-   sudo dnf config-manager addrepo --from-repofile=https://snaplyze.github.io/epic-games-fedora/epic-games-fedora.repo
-   sudo dnf install epic-games-launcher
-   ```
-
-   On first install, `dnf` fetches the signing key from the repository, shows
-   its fingerprint (`D3FE B3F2 2E98 F554 0B24  99BE 8209 0A28 7225 3FA2`), and
-   asks you to confirm importing it.
-
-2. Open Epic Games Launcher from the app menu and sign in.
-
-If you prefer installing an RPM file manually from the latest
-[release](https://github.com/snaplyze/epic-games-fedora/releases/latest), import
-the OpenPGP key first so `dnf` can verify the package signature:
+Add the signed DNF repository and install `epic-games-launcher` (supports active stable Fedora releases `N` and `N-1`, `x86_64`):
 
 ```sh
-sudo rpmkeys --import https://github.com/snaplyze/epic-games-fedora/releases/latest/download/RPM-GPG-KEY-epic-games-fedora
-sudo dnf install ./epic-games-launcher-*.x86_64.rpm
+sudo dnf config-manager addrepo --from-repofile=https://snaplyze.github.io/epic-games-fedora/epic-games-fedora.repo
+sudo dnf install epic-games-launcher
 ```
+
+Open **Epic Games Launcher** from your application menu and sign in.
+
+> [!NOTE]
+> On first install, `dnf` fetches the OpenPGP signing key from the repository (`gpgcheck=1`, `repo_gpgcheck=1`) and asks you to confirm importing it:
+> ```text
+> D3FE B3F2 2E98 F554 0B24  99BE 8209 0A28 7225 3FA2
+> Epic Games Launcher for Fedora (Release Signing Key) <github@snaplyze.me>
+> ```
+
+<details>
+<summary>Alternative: install an RPM manually from GitHub Releases</summary>
+
+1. Download the `epic-games-launcher-*.fc<version>.x86_64.rpm` matching your Fedora release from the latest [GitHub Release](https://github.com/snaplyze/epic-games-fedora/releases/latest).
+2. Import the signing key and install the package:
+
+   ```sh
+   sudo rpmkeys --import https://github.com/snaplyze/epic-games-fedora/releases/latest/download/RPM-GPG-KEY-epic-games-fedora
+   sudo dnf install ./epic-games-launcher-*.x86_64.rpm
+   ```
+
+</details>
+
+---
+
+## Features
+
+| Area | What it provides |
+| --- | --- |
+| **Native Fedora runtime** | Packages the official x86_64 AppImage system-wide against system WebKitGTK 4.1, GTK 3, and libsoup 3, with native Wayland support, app menu integration, and `com.epicgames.launcher://` URI handling. |
+| **Signed DNF repository** | Hosted on [GitHub Pages](https://snaplyze.github.io/epic-games-fedora/) with `repodata` signed by OpenPGP (`repo_gpgcheck=1` + `gpgcheck=1`), resolving `$releasever` automatically and streaming RPM payloads from GitHub Releases. |
+| **Automatic updates** | Updates arrive through regular `dnf upgrade` (and GNOME Software / KDE Discover), plus a hardened hourly `systemd` timer that verifies signatures before upgrading. |
+| **Per-game Proton chooser** | Native GTK 4 / libadwaita window (`epic-games-proton`) to set a default Proton or per-game overrides across Epic's GE-Proton, DW-Proton, Proton-CachyOS, Steam Proton (native & Flatpak), and `compatibilitytools.d`. |
+| **Protonfixes (`UMU_ID`)** | Passes `UMU_ID` and `STORE=egs` (parsed from the selected Proton's `umu-database.csv`) so game-specific protonfixes apply automatically. |
+| **Safe fallback & i18n** | Removing a third-party Proton or uninstalling this package cleanly falls back to Epic's own Proton (`proton.epic`). UI, tray menu, and notifications automatically follow the system locale (English / Russian). |
+
+---
 
 ## Choosing Proton
 
-The "Epic Games: Proton selection" window opens in three ways:
+Open **Epic Games: Proton selection** in any of three ways:
 
-- "Choose Proton for games" in the Epic tray menu (the first item);
-- right-click the Epic Games Launcher entry in the app menu, then
-  "Choose Proton";
-- the "Choose Proton" button in a notification. It appears the first time each
-  game starts and says which Proton the game is running on. If you have already
-  chosen a Proton for that game, there is no notification.
+1. **Tray menu:** click **Choose Proton for games** (first entry in the Epic Games Launcher tray icon).
+2. **Application menu:** right-click **Epic Games Launcher** and select **Choose Proton**.
+3. **First-launch notification:** click **Choose Proton** in the desktop notification shown the first time each Windows game starts (suppressed once you choose a Proton for that game).
 
-The window has no entry of its own in the app menu, so it is not confused with
-the launcher itself.
+The chooser intentionally sets `NoDisplay=true` in its `.desktop` file so it never clutters or duplicates Epic's entry in your app launcher.
 
-The tray item appears when Epic is started from the app menu or through a
-`com.epicgames.launcher://` link. If Epic is set to start with the system, it
-starts directly and the tray item is missing; in that case open the window by
-right-clicking the Epic entry (this also reconnects Proton selection if Epic
-updated its Proton runtime in place without creating a new runtime directory).
+Inside the window:
 
-In the window:
+- **Default** sets the Proton build used for all Windows games.
+- **Games** lets you assign a separate Proton build to any installed Windows game.
+- **Installing newer builds:** [ProtonPlus](https://flathub.org/apps/com.vysp3r.ProtonPlus) (with Steam selected as the launcher) is the easiest way to install DW-Proton, Proton-CachyOS, or the latest GE-Proton. Click **Refresh** in the chooser afterward; it scans native Steam libraries, Flatpak Steam, and `compatibilitytools.d`.
 
-- "Default" sets the Proton for all games.
-- The "Games" section lets you choose a separate Proton for any installed
-  Windows game.
-- Newer Proton builds (DW-Proton, Proton-CachyOS, the latest GE-Proton) are
-  easiest to install with
-  [ProtonPlus](https://flathub.org/apps/com.vysp3r.ProtonPlus) (select Steam as
-  the launcher). The chooser scans Steam libraries (native and Flatpak) and
-  `compatibilitytools.d` directories; press Refresh in the window after
-  installing.
+Proton selection activates automatically once Epic has downloaded its own Proton runtime (starting any Windows game once is enough).
 
-Selection works once Epic has downloaded its own Proton: launching any Windows
-game once is enough. If the chosen Proton is removed, the game runs on Epic's
-Proton.
+> [!TIP]
+> The tray menu item is injected when Epic is launched from the app menu or via a `com.epicgames.launcher://` URI. If you enable Epic's built-in "Run on startup" option, Epic starts directly without the tray wrapper; in that case open the chooser via right-click → **Choose Proton** in the app menu (which also reconnects the hook if Epic updates its Proton runtime in place).
 
-How it works: Epic launches games with the `proton` file in its directory
-`~/.local/share/com.epicgames.eglv2/compat/runtime/<version>/`. The package
-replaces this file with a small stub and keeps the original next to it as
-`proton.epic`. The stub reads `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf` and
-runs the chosen Proton. For DW-Proton, GE-Proton and other builds with
-protonfixes it also passes the game ID, so the fixes for that particular game
-apply. Launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log`.
+<details>
+<summary>Architecture: how Proton routing and tray integration work</summary>
 
-The tray item is added by a small `libayatana-appindicator3.so.1` in
-`/usr/lib64/epic-games-fedora/tray/`. The Epic app menu entry puts this directory
-first in `LD_LIBRARY_PATH`, the launcher loads its tray library from there,
-and the library adds the item to the menu and passes everything else to the
-real system library. The Epic binary itself is not modified.
-
-## Diagnostics
-
-The Proton chooser can print the state it sees in the terminal:
-
-```sh
-epic-games-proton --list
+```mermaid
+flowchart LR
+  Menu["App menu / URI"] --> Launch["epic-games-launch"]
+  Launch -->|"LD_LIBRARY_PATH += tray shim"| EGL["EpicGamesLauncher (unmodified)"]
+  EGL -->|"tray menu"| Shim["libayatana-appindicator3.so.1 shim"]
+  Shim -->|"forwards via absolute DT_NEEDED"| SysTray["/usr/lib64/libayatana-appindicator3.so.1"]
+  Shim -->|"Choose Proton"| GUI["epic-games-proton (GTK 4 / libadwaita)"]
+  GUI <-->|"atomic save"| Conf["proton.conf"]
+  EGL -->|"game start"| Stub["compat/runtime/.../proton (stub)"]
+  Stub --> Router["epic-games-proton-router"]
+  Router -->|"reads"| Conf
+  Router -->|"strips tray dir from LD_LIBRARY_PATH"| Selected["Chosen Proton (+ UMU_ID / STORE=egs)"]
+  Stub -.->|"fallback if removed / error"| Orig["proton.epic (Epic runtime)"]
 ```
 
-Additional diagnostics:
+- **Proton hook (`epic-games-proton-hook`):** watches `~/.local/share/com.epicgames.eglv2/compat/runtime/` via `epic-games-fedora-proton-hook.path`, atomically preserves Epic's original launcher script as `proton.epic`, and installs a lightweight stub that invokes `epic-games-proton-router`. If the package is removed or the chosen Proton disappears, the stub falls back directly to `proton.epic`.
+- **Configuration & logs:**
+  - Config: `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf`
+  - Launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (rotates to `proton.log.1` above 256 KiB)
+- **Tray library shim (`/usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1`):** built with its own `SONAME` (`libepic-games-fedora-tray.so`) and an absolute `DT_NEEDED` pointing to `/usr/lib64/libayatana-appindicator3.so.1` to prevent `dlopen` recursion. It injects the menu entry only into `EpicGamesLauncher`, and the tray directory is stripped from `LD_LIBRARY_PATH` before launching games or `epic-games-proton`.
 
-- Hook status without modifying runtimes: `/usr/libexec/epic-games-fedora/epic-games-proton-hook status`
-- Proton launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log`
-- Systemd units: `systemctl status epic-games-fedora-update.timer` and `systemctl --user status epic-games-fedora-proton-hook.path`
+</details>
 
-## Updates
+---
 
-If installed from the DNF repository, updates are delivered through regular
-`sudo dnf upgrade` (and desktop software centers) as well as automatically once
-an hour via `epic-games-fedora-update.timer`.
+## Security and Verification
 
-Check manually:
+Every release goes through an automated, cryptographically verified pipeline:
 
-```sh
-/usr/libexec/epic-games-fedora/epic-games-update --check
-```
+- **OpenPGP signing (Ed25519):** signed with an offline certify-only primary key (`D3FE B3F2 2E98 F554 0B24  99BE 8209 0A28 7225 3FA2`) and a dedicated sign-only subkey isolated in a `main`-only GitHub Environment (`release`). Every RPM (`gpgcheck=1`), DNF `repodata/repomd.xml` (`repo_gpgcheck=1`), and `SHA256SUMS*` (`*.asc`) is signed; the public key is installed at `/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora`.
+- **SLSA Build Provenance attestations:** every release RPM, checksum manifest, and public key carries a GitHub Artifact Attestation tied to `.github/workflows/release.yml@refs/heads/main`.
+- **Hardened updater:** `epic-games-fedora-update.service` runs with systemd sandboxing. Before upgrading, `epic-games-update` verifies the host Fedora release match, `gpgv` signature on `SHA256SUMS.fc<N>.asc`, SHA-256 digest, isolated `rpmkeys --checksig`, and RPM header metadata (`NAME`, `ARCH`, `EPOCHNUM`, `EVR`).
+- **Unmodified proprietary binaries:** `EpicGamesLauncher` and `libEOSSDK-Linux-Shipping.so` are extracted verbatim from Epic's official AppImage (cross-checked against Epic's `stable-target.json` and download redirect) and are never patched, stripped, or exported as system libraries.
 
-Install an available update immediately:
-
-```sh
-sudo /usr/libexec/epic-games-fedora/epic-games-update
-```
-
-Turn off automatic updates:
+<details>
+<summary>Verify release artifacts independently</summary>
 
 ```sh
-sudo systemctl disable --now epic-games-fedora-update.timer
+# 1. Verify GitHub SLSA Build Provenance attestation for a downloaded RPM
+gh attestation verify ./epic-games-launcher-*.x86_64.rpm --repo snaplyze/epic-games-fedora
+
+# 2. Verify SHA256SUMS signature and checksum against the packaged public key
+fc=$(rpm --eval '%{?fedora}')
+gpg --dearmor --output /tmp/epic-key.gpg /etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
+gpgv --keyring /tmp/epic-key.gpg "SHA256SUMS.fc${fc}.asc" "SHA256SUMS.fc${fc}"
+sha256sum --check "SHA256SUMS.fc${fc}"
+
+# 3. Verify the RPM OpenPGP signature in an isolated rpmdb
+rpmkeys --dbpath /tmp/epic-rpmdb --import /etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
+rpmkeys --dbpath /tmp/epic-rpmdb --checksig ./epic-games-launcher-*.x86_64.rpm
 ```
 
-The launcher's built-in self-update does not work in an RPM install: Epic
-supports it only for .deb and AppImage. New versions come through this
-repository.
+</details>
+
+---
+
+## Updates and Diagnostics
+
+Packages installed from the DNF repository receive updates through standard `sudo dnf upgrade` (and desktop software centers), as well as automatically once an hour via `epic-games-fedora-update.timer`.
+
+> [!NOTE]
+> Epic's built-in self-updater only supports `.deb` and AppImage installations and does not run in an RPM install. All launcher updates are delivered through this repository.
+
+### Useful commands
+
+| Task | Command / Path |
+| --- | --- |
+| Check for updates manually | `/usr/libexec/epic-games-fedora/epic-games-update --check` |
+| Apply an update immediately | `sudo /usr/libexec/epic-games-fedora/epic-games-update` |
+| Disable hourly auto-updates | `sudo systemctl disable --now epic-games-fedora-update.timer` |
+| Inspect detected Proton builds & games | `epic-games-proton --list` |
+| Check Proton hook status (read-only) | `/usr/libexec/epic-games-fedora/epic-games-proton-hook status` |
+| Check systemd units | `systemctl status epic-games-fedora-update.timer` · `systemctl --user status epic-games-fedora-proton-hook.path` |
+| Proton config & launch log | `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf` · `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` |
+
+---
 
 ## Uninstall
 
@@ -152,67 +175,53 @@ repository.
 sudo dnf remove epic-games-launcher
 ```
 
-To also remove the DNF repository definition:
+To also remove the DNF repository file:
 
 ```sh
 sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
 ```
 
-Your games and Epic settings stay in `~/.local/share/com.epicgames.eglv2`, and
-your Proton choice and launch logs stay in
-`${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/` and
-`${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/`. After the package is
-removed, games run on Epic's Proton.
+Your games and Epic settings in `~/.local/share/com.epicgames.eglv2`, as well as Proton settings/logs in `~/.config/epic-games-fedora/` and `~/.local/state/epic-games-fedora/`, are preserved. After removal, games run on Epic's own Proton.
 
-## Building
+---
 
-You need Fedora (`x86_64`), `rpm-build`, `systemd-rpm-macros`, `squashfs-tools`,
-`binutils`, `cargo`, `rust`, `gcc`, `gawk`, `gnupg2`, `gtk3-devel`, `gtk4-devel`,
-`libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`,
-`desktop-file-utils`, `git`, `tar`, `xz`, `jq` and `curl` (plus `rpmlint` and
-`cpio` for `verify-package.sh`, and `shellcheck` for script linting).
+## Building and Releases
+
+### Local build
+
+Requires Fedora (`x86_64`) with `rpm-build`, `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq`, and `curl` (plus `rpmlint`, `cpio`, `createrepo_c`, `zstd`, `shellcheck`, and `xorg-x11-server-Xvfb` for full verification).
 
 ```sh
 packaging/scripts/build-rpm.sh build
 ```
 
-The script downloads the official AppImage of the current stable version and
-builds a source archive with vendored crates and the RPM in
-`build/RPMS/x86_64/`.
+The build fetches Epic's current stable AppImage, vendors Rust crates (`--locked`), builds the RPM in `build/RPMS/x86_64/`, and runs `%check` (`tests/proton-hook-test.sh`, `tests/launch-test.sh`, `tests/update-test.sh`, `tests/dnf-repo-test.sh`, `cargo test --release --offline --locked`, and `desktop-file-validate`).
 
-`%check` runs `tests/proton-hook-test.sh`, `tests/launch-test.sh`, `tests/update-test.sh`, `tests/dnf-repo-test.sh`, the `proton-gui` Rust unit tests
-(`cargo test --release --offline --locked`) and `desktop-file-validate`. To run
-the full package verification and script lint checks locally:
+Run the remaining verification and lint checks locally:
 
 ```sh
 packaging/scripts/verify-package.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
+tests/dnf-repo-test.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
+tests/tray-shim-check.sh
 shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update packaging/scripts/*.sh tests/*.sh tray/build.sh
 shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 ```
 
-The tray item is tested by `tests/tray-shim-check.sh` (runs in CI and headless
-automatically via `xvfb-run`, or directly on a running desktop).
+### Automated release pipeline
 
-## Releases
+`.github/workflows/release.yml` runs every 4 hours (plus on `workflow_dispatch` and pushes to `main` touching `packaging/RELEASE`):
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`). Every 4
-hours (and immediately on pushes to `main` that modify `packaging/RELEASE`, or
-when triggered manually via `workflow_dispatch`) it checks the Epic version. If
-there is no release yet for the pair "Epic version + packaging revision", it
-builds and verifies RPMs for active stable Fedora releases (`N` and `N-1`),
-signs each RPM, `SHA256SUMS*`, and DNF `repodata/repomd.xml` with the project
-OpenPGP release signing key (installed by the package at
-`/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora`), attaches GitHub Artifact
-Attestations, publishes the GitHub Release, and deploys the signed DNF
-repository (`epic-games-fedora.repo`, public key, and `repodata/` referencing
-GitHub Releases via `xml:base`) to GitHub Pages. Installed copies verify the
-OpenPGP signatures (`gpgv` + `rpmkeys`, or `dnf` with `gpgcheck=1` and
-`repo_gpgcheck=1`) and pick up updates via `dnf upgrade` or within an hour via
-the timer.
+1. Resolves Epic's stable version and verifies its redirect URL.
+2. Builds, verifies, and tests clean installation on active stable Fedora releases (`N` and `N-1`) via `.github/workflows/package.yml`.
+3. Signs every RPM, `SHA256SUMS*`, and `repodata/repomd.xml` inside the protected `release` environment, generates GitHub SLSA attestations, publishes the GitHub Release, and deploys + verifies the signed DNF repository on [GitHub Pages](https://snaplyze.github.io/epic-games-fedora/).
 
-The packaging revision is stored in `packaging/RELEASE`. To release changes in
-this repository without a new Epic version, increase it.
+The packaging revision lives in [`packaging/RELEASE`](packaging/RELEASE); bump it to publish packaging changes without waiting for a new upstream Epic version.
+
+---
 
 ## License
 
-The code in this repository is licensed under MIT, see [LICENSE](LICENSE).
+This project is an unofficial community package maintained by [snaplyze](https://github.com/snaplyze) and is **not** affiliated with or endorsed by Epic Games, Inc.
+
+- Packaging scripts, systemd units, tray shim (`tray/epic-games-tray.c`), and `epic-games-proton` are licensed under the **MIT License** — see [LICENSE](LICENSE).
+- `EpicGamesLauncher` and `libEOSSDK-Linux-Shipping.so` remain proprietary software of Epic Games, Inc.
