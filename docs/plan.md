@@ -1,6 +1,6 @@
 # План проекта `epic-games-fedora`
 
-Трекер: https://github.com/snaplyze/epic-games-fedora/issues; сверено 2026-12-04T22:11:17Z
+Трекер: https://github.com/snaplyze/epic-games-fedora/issues; сверено 2026-12-05T00:55:00Z
 
 ## Порядок этапов и вех
 
@@ -27,7 +27,7 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P2 — `AUD-19`; P3 — `AUD-22`, `AUD-25`.
+**Первая выполнимая очередь (без блокеров):** очередь пуста — все 25 задач (`AUD-01`..`AUD-25`) выполнены и закрыты.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
@@ -49,13 +49,13 @@
 | [AUD-16](#aud-16) | P2 | Доставка (монотонность `Release` + `release.yml`) | нет | [#19](https://github.com/snaplyze/epic-games-fedora/issues/19) | DONE |
 | [AUD-17](#aud-17) | P2 | Сборка (`create-source-archive`, `build-rpm`, `unsquashfs`, `package.yml`) | нет | [#20](https://github.com/snaplyze/epic-games-fedora/issues/20) | DONE |
 | [AUD-18](#aud-18) | P2 | Проверки (`verify-package`, `%changelog`, `rpmlint --strict`, `clippy`) | нет | [#21](https://github.com/snaplyze/epic-games-fedora/issues/21) | DONE |
-| [AUD-19](#aud-19) | P2 | Упаковка (`spec` скриптлеты + hardening `.service`) | `AUD-02` | [#22](https://github.com/snaplyze/epic-games-fedora/issues/22) | OPEN |
+| [AUD-19](#aud-19) | P2 | Упаковка (`spec` скриптлеты + hardening `.service`) | `AUD-02` | [#22](https://github.com/snaplyze/epic-games-fedora/issues/22) | DONE |
 | [AUD-20](#aud-20) | P2 | Тесты (unit-тесты `proton-gui` + вывод `--list` в CI) | `AUD-05`, `AUD-07`, `AUD-13`, `AUD-14`, `AUD-15` | [#23](https://github.com/snaplyze/epic-games-fedora/issues/23) | DONE |
 | [AUD-21](#aud-21) | P2 | Документация (актуализация `AGENTS.md`) | `AUD-05` | [#24](https://github.com/snaplyze/epic-games-fedora/issues/24) | DONE |
-| [AUD-22](#aud-22) | P3 | Продукт (ротация `proton.log` + форки `router`) | `AUD-01`, `AUD-03`, `AUD-10`, `AUD-11`, `AUD-12` | [#25](https://github.com/snaplyze/epic-games-fedora/issues/25) | OPEN |
-| [AUD-23](#aud-23) | P3 | Упаковка и чистка (`Requires`, `--as-needed`, `epic-dw-proton`, `LICENSE`) | `AUD-01`, `AUD-19` | [#26](https://github.com/snaplyze/epic-games-fedora/issues/26) | OPEN |
+| [AUD-22](#aud-22) | P3 | Продукт (ротация `proton.log` + форки `router`) | `AUD-01`, `AUD-03`, `AUD-10`, `AUD-11`, `AUD-12` | [#25](https://github.com/snaplyze/epic-games-fedora/issues/25) | DONE |
+| [AUD-23](#aud-23) | P3 | Упаковка и чистка (`Requires`, `--as-needed`, `epic-dw-proton`, `LICENSE`) | `AUD-01`, `AUD-19` | [#26](https://github.com/snaplyze/epic-games-fedora/issues/26) | DONE |
 | [AUD-24](#aud-24) | P3 | Продукт (`proton-gui`: `File::take`, `Toast`, `DesktopAppInfo`) | нет | [#27](https://github.com/snaplyze/epic-games-fedora/issues/27) | DONE |
-| [AUD-25](#aud-25) | P3 | Проверки в рантайме (`epic-games-launch` без лишнего форка `bash`) | `AUD-01`, `AUD-02`, `AUD-11` | [#30](https://github.com/snaplyze/epic-games-fedora/issues/30) | OPEN |
+| [AUD-25](#aud-25) | P3 | Проверки в рантайме (`epic-games-launch` без лишнего форка `bash`) | `AUD-01`, `AUD-02`, `AUD-11` | [#30](https://github.com/snaplyze/epic-games-fedora/issues/30) | DONE |
 
 ---
 
@@ -289,7 +289,7 @@
 - **Влияние и результат:** соблюдение административных presets и `rpm -V`, таймаут и лимит загрузки на tmpfs, фиксированный `PATH` и совместимый с `dnf5` systemd-hardening.
 - **Решение (M; риски: средние — проверить совместимость директив с реальным `dnf upgrade` и `%post` на Fedora 45):** вызывать `preset` в блоке маркера только при `$1 -ge 2`, создавать маркер через `install -m 0644 /dev/null` только при успехе `preset`, `systemctl start` только при `is-enabled -q`, `%{?systemd_ordering}`; в `epic-games-update`: `#!/usr/bin/bash`, `export PATH=/usr/sbin:/usr/bin`, `trap ... EXIT INT TERM`, `--max-filesize` (`65536` / `524288000`); в `.service`: `TimeoutStartSec=35min`, `UMask=0077`, `ProtectHome=yes`, `PrivateDevices=yes`, `ProtectKernelTunables=yes`, `ProtectKernelModules=yes`, `ProtectKernelLogs=yes`, `ProtectControlGroups=yes`, `ProtectClock=yes`, `ProtectHostname=yes`, `LockPersonality=yes`, `RestrictRealtime=yes`, `RestrictNamespaces=yes`, `SystemCallArchitectures=native`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`.
 - **Приёмка:** установка под `umask 0077` проходит `rpm -V` чисто; при preset `disable` таймер не стартует; `systemd-analyze verify` чист, `systemd-analyze security` улучшен, `dnf upgrade` через юнит проходит.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-02`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `%{?systemd_ordering}`, `%post` вызывает `preset --no-reload` в блоке маркера только при `$1 -ge 2`, создаёт маркер через `(umask 022; : >.../presets-applied)` (проходит `rpmlint --strict`), запускает таймер только при `[ -d /run/systemd/system ] && is-enabled -q`; в `epic-games-update`: `#!/usr/bin/bash`, жёсткий `PATH=/usr/sbin:/usr/bin`, раздельные `trap` `EXIT`/`INT`/`TERM`, `--max-filesize` (`65536`/`524288000`) и `(umask 0022 && dnf upgrade ...)` для сохранения `0644` у `/usr/lib/sysimage/libdnf5/*.toml`; в `.service` добавлены `TimeoutStartSec=35min` и systemd sandboxing; в `install-test` `systemd` ставится только после чистых проверок; проверка: PASS (`systemd-analyze security` `9.2 UNSAFE → 5.7 MEDIUM`, `verify` чист, `podman` `umask 0077` + `rpm -V` + `packages.toml=644` + preset `disable` + `$1=2`, `update-test.sh` 73/73).
 
 #### AUD-20
 **Дополнить unit-тесты `proton-gui/src/{main,i18n,config,epic,protons}.rs` и проверку вывода `epic-games-proton --list` в CI**
@@ -319,13 +319,14 @@
 - **Производительность (продукт):**
   - *Путь и нагрузка:* запуск игры через `epic-games-proton-router` на `(conf=1, csv=100, first)` … `(conf=2000, csv=50000, miss)`.
   - *Инварианты:* строгий POSIX `/bin/sh` (`shellcheck -s sh`), контракт `proton.conf`, `umu-database.csv` (RFC 4180) и безопасный откат на `proton.epic`.
-  - *Базовый замер (снимок `b3d6e54`, медиана из 15):* `16.02 ms` (`conf=1, csv=100`) / `16.46 ms` (`50, 2000`) / `19.49 ms` (`500, 10000`) / `34.78 ms` (`2000, 50000 miss`).
-  - *Целевой предел:* цель не задана: нужно решение владельца.
+  - *Базовый замер (снимок `b3d6e54` / до `AUD-22`, медиана из 15):* `16.68 ms` (`conf=1, csv=100, hit`, p95 `22.30 ms`) / `17.20 ms` (`50, 2000, hit`, p95 `19.10 ms`) / `17.33 ms` (`500, 10000, hit`, p95 `19.15 ms`) / `34.19 ms` (`2000, 50000, miss`, p95 `47.41 ms`).
+  - *Целевой предел:* ограничить `proton.log` ротацией (256 KiB → `proton.log.1`) и сократить ≥20% задержки на типовых конфигурациях (`conf=1..500`) за счёт устранения повторного `awk` и форков `dirname`/`basename`/`mkdir` (принято с разрешения владельца от 2026-12-05).
+  - *Замер до/после (медиана / p95 из 15 на хосте):* `16.68 / 22.30` → **`11.71 / 13.85 ms`** (-29.8%); `17.20 / 19.10` → **`11.87 / 13.85 ms`** (-31.0%); `17.33 / 19.15` → **`13.28 / 16.08 ms`** (-23.4%); `34.19 / 47.41` → **`35.26 / 40.59 ms`** (p95 -14.4%, на 50k miss доминирует скан CSV).
   - *Способ сравнения:* повтор того же бенчмарка из 4 сценариев (медиана/p95 из 15 запусков) в снимке до/после.
   - *Что удаляется:* повторный проход `awk` по `proton.conf`, лишние форки `dirname`/`basename`/`mkdir -p`, вычисление имени Proton до раннего выхода `hint_choice`, неограниченная дозапись `proton.log`.
 - **Результат и решение (S; риски: корректность parameter expansion на путях с хвостовым `/`):** ротация `proton.log` → `proton.log.1` при >256 KiB; `[ -d "$log_dir" ] || mkdir -p`; POSIX `${var%/*}`/`${var##*/}`; один проход `awk` по `proton.conf`; вычисление имени Proton внутри `hint_choice` после раннего возврата.
 - **Приёмка:** тест ротации `proton.log` → `proton.log.1` в `proton-hook-test.sh`; `shellcheck -s sh` чист; таблица замеров до/после подтверждает ускорение.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-01`, `AUD-03`, `AUD-10`..`AUD-12`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: ротация `proton.log` → `proton.log.1` при ≥256 KiB, `[ -d "$log_dir" ] || mkdir -p`, POSIX-помощники `path_dirname`/`path_basename`, 1 проход `awk` по `proton.conf`, отложенное вычисление имени Proton в `hint_choice`; проверка: PASS (`shellcheck -s sh`, `proton-hook-test.sh` 55/55, бенчмарк -23..31% на `conf=1..500`).
 
 #### AUD-23
 **Почистить зависимости `spec`, over-linking в `tray/build.sh`, язык `g_warning`, комментарии, удалить legacy-ветку `epic-dw-proton` и уточнить `LICENSE:23-24`**
@@ -334,7 +335,7 @@
 - **Доказательство (`b3d6e54`):** `spec:14,19,33-59` (`findutils` — 0 вызовов в рантайме по `git grep`; `grep` в `hook:39`/`spec:86`; `setsid` в `router:63`; `pkg-config` в `tray/build.sh:17-18`); `tray/build.sh:20-21` (`-Wl,--no-as-needed` не закрыт); `tray/epic-games-tray.c:49,78`; `hook:19-20,81-87`; `rpmlintrc:10`; `LICENSE:23-24`.
 - **Результат и принятое решение (S; удаление `epic-dw-proton` и уточнение `LICENSE:23-24` одобрены владельцем 2026-12-05; риски: минимальные):** убрать `Requires: findutils`, добавить `Requires: grep`, `/usr/bin/setsid` и `BuildRequires: grep`, `pkgconf-pkg-config`; закрыть `-Wl,--no-as-needed` флагом `-Wl,--as-needed` в `tray/build.sh`; перевести `g_warning` на английский; уточнить комментарии `spec:14,19` и `rpmlintrc:10`; удалить legacy-ветку `epic-dw-proton` и её тест; дополнить `LICENSE:23-24` упоминанием библиотеки трея (`tray/epic-games-tray.c`, MIT).
 - **Приёмка:** `rpm -qp --requires` без `findutils`, с `grep` и `/usr/bin/setsid`; `readelf -d` трея без лишних `DT_NEEDED`; `epic-dw-proton` отсутствует в коде и тестах; `LICENSE:23-24` явно покрывает `tray/epic-games-tray.c`; `verify-package.sh` и `install-test` зелёные.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: удаление `epic-dw-proton` и уточнение `LICENSE` одобрены владельцем; проверка: не запускалась; след. шаг: после `AUD-01` и `AUD-19`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: убран `Requires: findutils`, добавлены `Requires: grep`, `/usr/bin/setsid` и `BuildRequires: grep`, `pkgconf-pkg-config`; закрыт `-Wl,--as-needed` в `tray/build.sh`; переведены `g_warning` трея на английский; обновлены комментарии `spec` и `rpmlintrc`; удалена legacy-ветка `epic-dw-proton`/`proton.ge-orig`; уточнён `LICENSE:23-26`; проверка: PASS (`readelf -d` строго 5 нужных `DT_NEEDED`, `rpm -qp --requires` проверен в `podman`, `tray-shim-check.sh` 12/12, `git grep` 0 вхождений `epic-dw-proton` в коде/тестах, `verify-package.sh` `rpmlint --strict`).
 
 #### AUD-24
 **Ограничить размер чтения внешних файлов, отключить Pango-разметку в `adw::Toast` и заменить `gio::AppInfo::all()` на `gio::DesktopAppInfo::new()` в `proton-gui`**
@@ -353,13 +354,14 @@
 - **Производительность (проверки во время выполнения):**
   - *Путь и нагрузка:* запуск `epic-games-launch` (до `exec EpicGamesLauncher`) на `0 / 1 / 5 / 20 / 50` уже подключённых runtime.
   - *Инварианты:* строгий POSIX `/bin/sh` (`shellcheck -s sh`), автоподключение новых/неподключённых runtime и восстановление устаревшего пути `router='...'` после обновления пакета; ошибка предпроверки не мешает запуску лаунчера.
-  - *Базовый замер (снимок `b3d6e54`, idempotent `hook apply`):* `10.18 ms` (`1`) / `29.73 ms` (`5`) / `92.30 ms` (`20`) / `225.71 ms` (`50`); после `AUD-01` замерить обновлённую базу перед началом работ.
-  - *Целевой предел:* цель не задана: нужно решение владельца.
+  - *Базовый замер (до `AUD-25`, после `AUD-01`/`02`/`11`, медиана / p95 из 15 на `N=0/1/5/20/50`):* `11.30 / 13.88` (`0`), `11.95 / 13.64` (`1`), `13.45 / 17.78` (`5`), `21.16 / 28.57` (`20`), `32.33 / 45.99 ms` (`50`).
+  - *Целевой предел:* 0 форков `bash` (`epic-games-proton-hook`) и ≥2× ускорение `epic-games-launch` на горячем пути (`0..50` уже подключённых runtime) (принято с разрешения владельца от 2026-12-05).
+  - *Замер после (медиана / p95 из 15 на `N=0/1/5/20/50`):* **`4.38 / 4.93`** (`2.58×`), **`4.47 / 5.05`** (`2.67×`), **`5.77 / 6.31`** (`2.33×`), **`7.65 / 8.79`** (`2.77×`), **`12.22 / 13.39 ms`** (`2.65×`), `0` форков `bash`.
   - *Способ сравнения:* замер `epic-games-launch` (с подменённым `/bin/true` вместо лаунчера) на `0 / 1 / 5 / 20 / 50` runtime до/после (медиана из 15 запусков + подсчёт форков `bash`).
   - *Что удаляется:* безусловный запуск подпроцесса `bash` (`epic-games-proton-hook apply`) в горячем случае, когда каталога `compat/runtime` нет или все готовые runtime уже содержат актуальную заглушку и `proton.epic`.
 - **Результат и решение (S; риски: не пропустить обновление пути роутера — проверять маркер и строку `router=` в первых строках заглушки, иначе вызывать `epic-games-proton-hook apply`):** встроенная предпроверка на POSIX `sh` (`IFS= read -r`) без форков; если хоть один runtime требует установки/обновления заглушки — вызов `epic-games-proton-hook apply`.
 - **Приёмка:** `tests/launch-test.sh` проверяет все 3 ветки (нет `runtime`, актуальные заглушки — 0 вызовов hook, устаревшая/отсутствующая заглушка — вызов hook); замер до/после зафиксирован; `shellcheck -s sh` чист.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-01`, `AUD-02`, `AUD-11` перепроверить остаточную стоимость и при целесообразности реализовать; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: встроенная POSIX-предпроверка `needs_hook_apply` в `libexec/epic-games-launch` (полная проверка 8 строк заглушки + EOF, `proton.epic`, симлинков и оборванного состояния без форков); расширен `tests/launch-test.sh`; проверка: PASS (`shellcheck -s sh`, `tests/launch-test.sh` 19/19, ускорение `2.3–2.8×` с `0` форков `bash`).
 
 ---
 

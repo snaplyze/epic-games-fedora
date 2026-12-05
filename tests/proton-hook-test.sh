@@ -181,23 +181,13 @@ check "apply восстанавливает путь роутера и выбо�
   "dw|waitforexitandrun C:\\game.exe -arg|umu-825cd0b5286c404289d456d47561cc1a|egs" "$(run_game)"
 rm -f "$conf"
 
-# Перенос обёртки epic-dw-proton.
-legacy="$runtime_root/GE-Proton9-1"
-fake_proton "$legacy" legacy-wrapper
-printf '# epic-dw-proton wrapper\n' >>"$legacy/proton"
-fake_proton "$work/legacy-orig" epic-ge9
-mv "$work/legacy-orig/proton" "$legacy/proton.ge-orig"
-echo "1 GE-Proton9-1" >"$legacy/version"
-"$hook" apply >/dev/null
-check "обёртка epic-dw-proton перенесена" "yes" "$(grep -q epic-ge9 "$legacy/proton.epic" && [[ ! -e $legacy/proton.ge-orig ]] && echo yes)"
-
 # --wait дожидается распаковки (быстрый backoff из AUD-01, без долгого sleep).
 (sleep 0.1; echo "1 GE-Proton11-1" >"$runtime_root/GE-Proton11-1/version") &
 bg_pids+=("$!")
 /usr/bin/timeout 15 "$hook" apply --wait >/dev/null
 wait "${bg_pids[-1]}"
 bg_pids=()
-check "--wait дождался runtime" "$(printf 'GE-Proton10-34\tactive\nGE-Proton11-1\tactive\nGE-Proton9-1\tactive')" "$("$hook" status)"
+check "--wait дождался runtime" "$(printf 'GE-Proton10-34\tactive\nGE-Proton11-1\tactive')" "$("$hook" status)"
 
 # Подсказка о выборе Proton: реальный setsid в позитивном кейсе + синхронный setsid для негативных.
 export WAYLAND_DISPLAY=test-display
@@ -405,5 +395,18 @@ check "apply --status активирует новый runtime и выводит 
 check "apply --status совпадает со status (включая inactive на симлинке proton.epic)" \
   "$pure_status_out" "$apply_status_out"
 rm -rf "$status_dir" "$inact_sym_dir"
+
+# --- AUD-22: ротация proton.log -> proton.log.1 при >256 KiB и пути с хвостовыми '/' ---
+rot_log="$XDG_STATE_HOME/epic-games-fedora/proton.log"
+mkdir -p "$(dirname "$rot_log")"
+rm -f "$rot_log" "$rot_log.1" "$conf"
+{ printf 'OLD-LOG-LINE\n'; head -c 270000 /dev/zero | tr '\0' 'x'; printf '\n'; } >"$rot_log"
+check "хвостовые '/' в STEAM_COMPAT_DATA_PATH не ломают app_name" \
+  "epic-ge-new|waitforexitandrun C:\\game.exe -arg||" \
+  "$(STEAM_COMPAT_DATA_PATH="$work/prefixes/$app///" run_game)"
+check "proton.log >256 KiB ротируется в proton.log.1" "yes" \
+  "$([[ -f $rot_log.1 ]] && grep -q 'OLD-LOG-LINE' "$rot_log.1" && echo yes || echo no)"
+check "новый proton.log после ротации меньше 256 KiB и содержит свежую запись" "yes" \
+  "$(sz=$(wc -c <"$rot_log"); ((sz > 0 && sz < 262144)) && grep -q "app=$app " "$rot_log" && echo yes || echo no)"
 
 finish_checks

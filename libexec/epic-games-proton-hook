@@ -16,8 +16,6 @@ runtime_root="$HOME/.local/share/com.epicgames.eglv2/compat/runtime"
 self_path=$(readlink -f -- "${BASH_SOURCE[0]}")
 router="${self_path%/*}/epic-games-proton-router"
 stub_marker="# epic-games-fedora proton stub"
-# Обёртка из ручной настройки до epic-games-fedora (epic-dw-proton), её переносим.
-legacy_marker="# epic-dw-proton wrapper"
 wait_limit_seconds=900
 stale_incomplete_seconds=120
 wait_backoff=(0.2 0.5 1 2 5)
@@ -181,21 +179,10 @@ apply_dir() {
     return 0
   fi
 
-  if has_marker "$proton" "$legacy_marker"; then
-    if [[ -L $dir/proton.ge-orig ]] || ! valid_original "$dir/proton.ge-orig"; then
-      echo "epic-games-proton-hook: $dir has the old wrapper without valid proton.ge-orig; leaving it as is" >&2
-      _apply_state=inactive
-      return 0
-    fi
-    install_original_from "$dir/proton.ge-orig" "$original"
-    write_stub "$proton"
-    rm -f -- "$dir/proton.ge-orig"
-  else
-    # Свежий или заново распакованный Proton от Epic: копируем оригинал до замены
-    # stub, чтобы не было окна ENOENT между mv и записью заглушки.
-    install_original_from "$proton" "$original"
-    write_stub "$proton"
-  fi
+  # Свежий или заново распакованный Proton от Epic: копируем оригинал до замены
+  # stub, чтобы не было окна ENOENT между mv и записью заглушки.
+  install_original_from "$proton" "$original"
+  write_stub "$proton"
   _apply_state=active
   log_apply "epic-games-proton-hook: Proton selection installed: $dir"
 }

@@ -111,7 +111,7 @@ static void open_chooser(GtkMenuItem *item, gpointer data) {
   gchar **envp = strip_tray_from_ld_library_path(g_get_environ());
   GError *error = NULL;
   if (!g_spawn_async(NULL, argv, envp, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error)) {
-    g_warning("epic-games-fedora: не удалось открыть %s: %s", chooser, error->message);
+    g_warning("epic-games-fedora: failed to launch %s: %s", chooser, error->message);
     g_error_free(error);
   }
   g_strfreev(envp);
@@ -151,7 +151,7 @@ static set_menu_fn resolve_real_set_menu(void) {
       dlclose(real);
     }
     if (real_set_menu == NULL) {
-      g_warning("epic-games-fedora: не найдена app_indicator_set_menu в %s", REAL_LIBRARY);
+      g_warning("epic-games-fedora: app_indicator_set_menu not found in %s", REAL_LIBRARY);
     }
     g_once_init_leave(&init_once, 1);
   }

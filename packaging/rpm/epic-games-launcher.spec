@@ -11,14 +11,14 @@
 %global update_repo snaplyze/epic-games-fedora
 
 # Бинарники Epic уже собраны: без debuginfo и strip, RUNPATH как в оригинале.
-# Наш epic-games-proton стрипается при установке (install -s): Fedora RUSTFLAGS отключают strip cargo.
+# Наш epic-games-proton стрипается при установке (install -s): Fedora RUSTFLAGS задают -Cstrip=none.
 %global debug_package   %{nil}
 %global _build_id_links none
 %global __strip         /bin/true
 # Многопоточное zstd-сжатие ускоряет сборку ~320 МиБ бинарников Epic на порядок при близком размере RPM.
 %global _binary_payload w12T0.zstdio
 
-# EOS SDK лежит внутри пакета: не объявляем его общесистемной библиотекой.
+# EOS SDK и подменная библиотека трея лежат внутри пакета: не объявляем их общесистемными библиотеками.
 %global __provides_exclude_from ^(%{_prefix}/lib/.*\\.so|%{_libdir}/epic-games-fedora/.*)$
 %global __requires_exclude      ^libEOSSDK-Linux-Shipping\\.so
 
@@ -39,11 +39,13 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  findutils
 BuildRequires:  gawk
 BuildRequires:  gcc
+BuildRequires:  grep
 BuildRequires:  gtk3-devel
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
 BuildRequires:  libayatana-appindicator-gtk3%{?_isa}
 BuildRequires:  patchelf
+BuildRequires:  pkgconf-pkg-config
 BuildRequires:  rust
 BuildRequires:  squashfs-tools
 BuildRequires:  systemd-rpm-macros
@@ -55,13 +57,14 @@ Requires:       libayatana-appindicator-gtk3%{?_isa}
 # epic-games-update и скрипты Proton
 Requires:       /usr/bin/dnf
 Requires:       /usr/bin/flock
+Requires:       /usr/bin/setsid
 Requires:       coreutils
 Requires:       curl
-Requires:       findutils
 Requires:       gawk
+Requires:       grep
 # подсказка о выборе Proton при первом запуске игры
 Requires:       /usr/bin/notify-send
-%{?systemd_requires}
+%{?systemd_ordering}
 
 %description
 Epic Games Launcher %{version}+g%{epic_gitrev} from the official x86_64 AppImage,
@@ -182,11 +185,18 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %systemd_user_post epic-games-fedora-proton-hook.path
 # Presets применяются один раз, в том числе при обновлении с пакета без этих юнитов.
 # Если владелец потом выключит таймер, повторно он не включится.
-if [ ! -e %{_sharedstatedir}/epic-games-fedora/presets-applied ]; then
-  systemctl preset epic-games-fedora-update.timer >/dev/null 2>&1 || :
-  systemctl --global preset epic-games-fedora-proton-hook.path >/dev/null 2>&1 || :
-  systemctl start epic-games-fedora-update.timer >/dev/null 2>&1 || :
-  touch %{_sharedstatedir}/epic-games-fedora/presets-applied
+if [ ! -e %{_sharedstatedir}/epic-games-fedora/presets-applied ] && command -v systemctl >/dev/null 2>&1; then
+  presets_ok=1
+  if [ "$1" -ge 2 ]; then
+    systemctl --no-reload preset epic-games-fedora-update.timer >/dev/null 2>&1 || presets_ok=0
+    systemctl --no-reload --global preset epic-games-fedora-proton-hook.path >/dev/null 2>&1 || presets_ok=0
+  fi
+  if [ "$presets_ok" -eq 1 ]; then
+    (umask 022; : >%{_sharedstatedir}/epic-games-fedora/presets-applied) 2>/dev/null || :
+  fi
+  if [ -d /run/systemd/system ] && systemctl is-enabled -q epic-games-fedora-update.timer >/dev/null 2>&1; then
+    systemctl start epic-games-fedora-update.timer >/dev/null 2>&1 || :
+  fi
 fi
 
 %preun
