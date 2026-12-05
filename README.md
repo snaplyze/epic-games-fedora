@@ -16,9 +16,10 @@ package remain proprietary Epic Games software.
 - **Epic Games Launcher in your app menu.** It is taken from the official
   AppImage and runs on the system WebKitGTK 4.1, GTK 3 and libsoup 3, natively
   on Wayland.
-- **Automatic updates.** Once an hour the system checks the latest release of
-  this repository and installs a newer version by itself. You don't need to do
-  anything.
+- **Signed DNF repository & automatic updates.** Install via the project's
+  OpenPGP-signed DNF repository so `dnf upgrade` (and GNOME Software / Discover)
+  keeps the package current; an hourly timer also checks GitHub Releases and
+  installs newer versions automatically.
 - **Proton selection.** The "Epic Games: Proton selection" window opens right
   from the Epic tray icon. In it you choose which Proton runs your games: the
   GE-Proton that Epic downloads itself, DW-Proton, Proton-CachyOS, Proton from
@@ -30,15 +31,28 @@ English, or Russian on a Russian locale.
 
 ## Installation
 
-1. Download `epic-games-launcher-*.x86_64.rpm` from the latest
-   [release](https://github.com/snaplyze/epic-games-fedora/releases/latest).
-2. Install it with a double click or with:
+1. Add the signed DNF repository and install the package (works on active stable
+   Fedora releases, `x86_64`):
 
    ```sh
-   sudo dnf install ./epic-games-launcher-*.x86_64.rpm
+   sudo dnf config-manager addrepo --from-repofile=https://snaplyze.github.io/epic-games-fedora/epic-games-fedora.repo
+   sudo dnf install epic-games-launcher
    ```
 
-3. Open Epic Games Launcher from the app menu and sign in.
+   On first install, `dnf` fetches the signing key from the repository, shows
+   its fingerprint (`D3FE B3F2 2E98 F554 0B24  99BE 8209 0A28 7225 3FA2`), and
+   asks you to confirm importing it.
+
+2. Open Epic Games Launcher from the app menu and sign in.
+
+If you prefer installing an RPM file manually from the latest
+[release](https://github.com/snaplyze/epic-games-fedora/releases/latest), import
+the OpenPGP key first so `dnf` can verify the package signature:
+
+```sh
+sudo rpmkeys --import https://github.com/snaplyze/epic-games-fedora/releases/latest/download/RPM-GPG-KEY-epic-games-fedora
+sudo dnf install ./epic-games-launcher-*.x86_64.rpm
+```
 
 ## Choosing Proton
 
@@ -106,6 +120,10 @@ Additional diagnostics:
 
 ## Updates
 
+If installed from the DNF repository, updates are delivered through regular
+`sudo dnf upgrade` (and desktop software centers) as well as automatically once
+an hour via `epic-games-fedora-update.timer`.
+
 Check manually:
 
 ```sh
@@ -134,6 +152,12 @@ repository.
 sudo dnf remove epic-games-launcher
 ```
 
+To also remove the DNF repository definition:
+
+```sh
+sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
+```
+
 Your games and Epic settings stay in `~/.local/share/com.epicgames.eglv2`, and
 your Proton choice and launch logs stay in
 `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/` and
@@ -156,7 +180,7 @@ The script downloads the official AppImage of the current stable version and
 builds a source archive with vendored crates and the RPM in
 `build/RPMS/x86_64/`.
 
-`%check` runs `tests/proton-hook-test.sh`, `tests/launch-test.sh`, `tests/update-test.sh`, the `proton-gui` Rust unit tests
+`%check` runs `tests/proton-hook-test.sh`, `tests/launch-test.sh`, `tests/update-test.sh`, `tests/dnf-repo-test.sh`, the `proton-gui` Rust unit tests
 (`cargo test --release --offline --locked`) and `desktop-file-validate`. To run
 the full package verification and script lint checks locally:
 
@@ -176,11 +200,15 @@ hours (and immediately on pushes to `main` that modify `packaging/RELEASE`, or
 when triggered manually via `workflow_dispatch`) it checks the Epic version. If
 there is no release yet for the pair "Epic version + packaging revision", it
 builds and verifies RPMs for active stable Fedora releases (`N` and `N-1`),
-signs each RPM and `SHA256SUMS*` with the project OpenPGP release signing key
-(installed by the package at `/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora`),
-attaches GitHub Artifact Attestations, and publishes the release. Installed
-copies verify the OpenPGP signatures (`gpgv` + `rpmkeys`) and pick up updates
-within an hour.
+signs each RPM, `SHA256SUMS*`, and DNF `repodata/repomd.xml` with the project
+OpenPGP release signing key (installed by the package at
+`/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora`), attaches GitHub Artifact
+Attestations, publishes the GitHub Release, and deploys the signed DNF
+repository (`epic-games-fedora.repo`, public key, and `repodata/` referencing
+GitHub Releases via `xml:base`) to GitHub Pages. Installed copies verify the
+OpenPGP signatures (`gpgv` + `rpmkeys`, or `dnf` with `gpgcheck=1` and
+`repo_gpgcheck=1`) and pick up updates via `dnf upgrade` or within an hour via
+the timer.
 
 The packaging revision is stored in `packaging/RELEASE`. To release changes in
 this repository without a new Epic version, increase it.

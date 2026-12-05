@@ -184,6 +184,7 @@ cd %{srcname}
 tests/proton-hook-test.sh
 tests/launch-test.sh
 tests/update-test.sh
+tests/dnf-repo-test.sh
 (cd proton-gui && cargo test --release --offline --locked)
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 
