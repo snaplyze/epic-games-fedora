@@ -26,8 +26,11 @@ on:
         default: ""
     outputs:
       fedora-version:
-        description: Stable Fedora release used for the RPM
-        value: ${{ jobs.fedora-release.outputs.version }}
+        description: Latest stable Fedora release used for transition SHA256SUMS
+        value: ${{ jobs.fedora-release.outputs.latest-version }}
+      fedora-versions:
+        description: JSON array of supported stable Fedora releases built
+        value: ${{ jobs.fedora-release.outputs.versions }}
 
 permissions:
   contents: read
@@ -137,16 +140,17 @@ jobs:
           tests/update-test.sh
 
   fedora-release:
-    name: Resolve current Fedora
+    name: Resolve supported Fedora releases
     needs: lint
     if: needs.lint.outputs.build-rpm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      version: ${{ steps.release.outputs.version }}
-      image: ${{ steps.release.outputs.image }}
+      latest-version: ${{ steps.release.outputs.latest-version }}
+      versions: ${{ steps.release.outputs.versions }}
+      matrix: ${{ steps.release.outputs.matrix }}
     steps:
-      - name: Resolve latest stable Fedora
+      - name: Resolve active stable Fedora releases
         id: release
         shell: bash
         run: |
@@ -155,7 +159,7 @@ jobs:
             --proto '=https' --proto-redir '=https' \
             --retry 3 --connect-timeout 15 --max-time 60 \
             https://fedoraproject.org/releases.json)
-          fedora_version=$(jq -er '
+          fedora_versions_raw=$(jq -er '
             if type != "array" then error("Expected Fedora releases array") else . end
             | [
                 .[]
@@ -168,58 +172,78 @@ jobs:
                     + $version + "/"))
                 | $version | tonumber
               ]
+            | unique | sort | reverse | .[0:2]
             | if length == 0 then error("No stable Fedora release found")
-              else max | tostring end
+              else .[] | tostring end
           ' <<< "$release_metadata")
+          mapfile -t fedora_versions <<< "$fedora_versions_raw"
 
           manifest_headers=$(mktemp)
           manifest_body=$(mktemp)
           trap 'rm -f "$manifest_headers" "$manifest_body"' EXIT
-          curl --fail --silent --show-error --location \
-            --proto '=https' --proto-redir '=https' \
-            --retry 3 --connect-timeout 15 --max-time 60 \
-            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
-            --dump-header "$manifest_headers" \
-            --output "$manifest_body" \
-            "https://registry.fedoraproject.org/v2/fedora/manifests/$fedora_version"
 
-          digest=$(awk 'tolower($0) ~ /^docker-content-digest:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]\r]*$/, ""); d=$0 } END { print d }' "$manifest_headers")
-          if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "Fedora registry did not return an immutable sha256 digest: '$digest'" >&2
-            exit 1
-          fi
-          body_digest="sha256:$(sha256sum "$manifest_body" | awk '{print $1}')"
-          if [[ $body_digest != "$digest" ]]; then
-            echo "Fedora manifest body digest ($body_digest) does not match header ($digest)" >&2
-            exit 1
-          fi
-          jq -e '
-            (.schemaVersion == 2) and (
-              (has("manifests") and any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64"))
-              or has("config")
-            )
-          ' "$manifest_body" >/dev/null
+          matrix_json='[]'
+          versions_json='[]'
+          for fedora_version in "${fedora_versions[@]}"; do
+            curl --fail --silent --show-error --location \
+              --proto '=https' --proto-redir '=https' \
+              --retry 3 --connect-timeout 15 --max-time 60 \
+              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              --dump-header "$manifest_headers" \
+              --output "$manifest_body" \
+              "https://registry.fedoraproject.org/v2/fedora/manifests/$fedora_version"
 
-          image="registry.fedoraproject.org/fedora@$digest"
-          printf 'version=%s\nimage=%s\n' "$fedora_version" "$image" >> "$GITHUB_OUTPUT"
+            digest=$(awk 'tolower($0) ~ /^docker-content-digest:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]\r]*$/, ""); d=$0 } END { print d }' "$manifest_headers")
+            if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "Fedora $fedora_version registry did not return an immutable sha256 digest: '$digest'" >&2
+              exit 1
+            fi
+            body_digest="sha256:$(sha256sum "$manifest_body" | awk '{print $1}')"
+            if [[ $body_digest != "$digest" ]]; then
+              echo "Fedora $fedora_version manifest body digest ($body_digest) does not match header ($digest)" >&2
+              exit 1
+            fi
+            jq -e '
+              (.schemaVersion == 2) and (
+                (has("manifests") and any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64"))
+                or has("config")
+              )
+            ' "$manifest_body" >/dev/null
+
+            image="registry.fedoraproject.org/fedora@$digest"
+            matrix_json=$(jq -cn --argjson arr "$matrix_json" --arg v "$fedora_version" --arg img "$image" \
+              '$arr + [{version: $v, image: $img}]')
+            versions_json=$(jq -cn --argjson arr "$versions_json" --arg v "$fedora_version" \
+              '$arr + [$v]')
+          done
+
+          {
+            printf 'latest-version=%s\n' "${fedora_versions[0]}"
+            printf 'versions=%s\n' "$versions_json"
+            printf 'matrix=%s\n' "$matrix_json"
+          } >> "$GITHUB_OUTPUT"
 
   rpm:
-    name: ${{ needs.fedora-release.outputs.version != '' && format('RPM / Fedora {0}', needs.fedora-release.outputs.version) || 'RPM' }}
+    name: ${{ matrix.version != 'skip' && format('RPM / Fedora {0}', matrix.version) || 'RPM' }}
     needs:
       - lint
       - fedora-release
     if: needs.lint.outputs.build-rpm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.fedora-release.outputs.matrix || '[{"version":"skip","image":"scratch"}]') }}
     container:
-      image: ${{ needs.fedora-release.outputs.image }}
+      image: ${{ matrix.image }}
     defaults:
       run:
         shell: bash
     steps:
       - name: Verify Fedora container
         env:
-          EXPECTED_FEDORA_VERSION: ${{ needs.fedora-release.outputs.version }}
+          EXPECTED_FEDORA_VERSION: ${{ matrix.version }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
@@ -276,9 +300,9 @@ jobs:
           path: |
             ${{ runner.temp }}/cargo-home/registry/index
             ${{ runner.temp }}/cargo-home/registry/cache
-          key: cargo-registry-${{ runner.os }}-fc${{ needs.fedora-release.outputs.version }}-${{ hashFiles('proton-gui/Cargo.lock') }}
+          key: cargo-registry-${{ runner.os }}-fc${{ matrix.version }}-${{ hashFiles('proton-gui/Cargo.lock') }}
           restore-keys: |
-            cargo-registry-${{ runner.os }}-fc${{ needs.fedora-release.outputs.version }}-
+            cargo-registry-${{ runner.os }}-fc${{ matrix.version }}-
 
       - name: Rust fmt and clippy
         run: |
@@ -300,6 +324,7 @@ jobs:
       - name: Build RPM
         id: package
         env:
+          EXPECTED_FEDORA_VERSION: ${{ matrix.version }}
           INPUT_EPIC_VERSION: ${{ inputs.epic-version }}
           INPUT_EPIC_GITREV: ${{ inputs.epic-gitrev }}
           INPUT_RELEASE_SEQ: ${{ inputs.release-seq }}
@@ -323,7 +348,7 @@ jobs:
             packaging/scripts/build-rpm.sh "${build_args[@]}"
 
           mapfile -t rpm_files < <(find "$rpm_topdir/RPMS/x86_64" -maxdepth 1 -type f \
-            -name 'epic-games-launcher-*.fc*.x86_64.rpm')
+            -name "epic-games-launcher-*.fc${EXPECTED_FEDORA_VERSION}.x86_64.rpm")
           test "${#rpm_files[@]}" -eq 1
           mkdir -p dist
           install -m 0644 "${rpm_files[0]}" "dist/$(basename "${rpm_files[0]}")"
@@ -339,13 +364,13 @@ jobs:
       - name: Upload RPM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: epic-games-fedora-rpm-${{ github.run_id }}
+          name: epic-games-fedora-rpm-fc${{ matrix.version }}-${{ github.run_id }}
           path: ${{ steps.package.outputs.file }}
           if-no-files-found: error
           retention-days: 14
 
   install-test:
-    name: ${{ needs.fedora-release.outputs.version != '' && format('Install / Fedora {0}', needs.fedora-release.outputs.version) || 'Install' }}
+    name: ${{ matrix.version != 'skip' && format('Install / Fedora {0}', matrix.version) || 'Install' }}
     needs:
       - lint
       - fedora-release
@@ -353,8 +378,12 @@ jobs:
     if: needs.lint.outputs.build-rpm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.fedora-release.outputs.matrix || '[{"version":"skip","image":"scratch"}]') }}
     container:
-      image: ${{ needs.fedora-release.outputs.image }}
+      image: ${{ matrix.image }}
     defaults:
       run:
         shell: bash
@@ -362,12 +391,12 @@ jobs:
       - name: Download RPM
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: epic-games-fedora-rpm-${{ github.run_id }}
+          name: epic-games-fedora-rpm-fc${{ matrix.version }}-${{ github.run_id }}
           path: dist
 
       - name: Install and verify on clean Fedora
         env:
-          EXPECTED_FEDORA_VERSION: ${{ needs.fedora-release.outputs.version }}
+          EXPECTED_FEDORA_VERSION: ${{ matrix.version }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
@@ -378,7 +407,7 @@ jobs:
           fi
 
           shopt -s nullglob
-          rpms=(dist/epic-games-launcher-*.fc*.x86_64.rpm)
+          rpms=(dist/epic-games-launcher-*.fc"${EXPECTED_FEDORA_VERSION}".x86_64.rpm)
           shopt -u nullglob
           test "${#rpms[@]}" -eq 1
           dnf install -y "${rpms[0]}"
