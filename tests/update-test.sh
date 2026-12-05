@@ -39,6 +39,24 @@ while (($#)); do
     *) url=$1; shift ;;
   esac
 done
+if [[ $url == */SHA256SUMS.fc* ]]; then
+  if [[ ${FAKE_FC_CURL_RC:-0} != 0 ]]; then
+    exit "$FAKE_FC_CURL_RC"
+  fi
+  if [[ -n ${FAKE_EXPECT_FC:-} && $url != */SHA256SUMS.fc"$FAKE_EXPECT_FC" ]]; then
+    echo "unexpected sums url: $url (expected fc$FAKE_EXPECT_FC)" >&2
+    exit 99
+  fi
+  if [[ -n ${FAKE_FC_SUMS_FILE:-} && -f $FAKE_FC_SUMS_FILE ]]; then
+    cp "$FAKE_FC_SUMS_FILE" "$out"
+  else
+    : >"$out"
+  fi
+  if [[ -n $write_out ]]; then
+    printf '%s' "${FAKE_FC_HTTP_STATUS:-404}"
+  fi
+  exit 0
+fi
 if [[ $url == */SHA256SUMS ]]; then
   if [[ -n ${FAKE_SUMS_FILE:-} && -f $FAKE_SUMS_FILE ]]; then
     cp "$FAKE_SUMS_FILE" "$out"
@@ -61,6 +79,13 @@ cat >"$fake_bin/rpm" <<'EOF'
 set -euo pipefail
 case "${1:-}" in
   --eval)
+    if [[ ${2:-} == '%{?fedora}' || ${2:-} == '%{fedora}' ]]; then
+      if [[ ${FAKE_FEDORA_FAIL:-0} == 1 ]]; then
+        exit 1
+      fi
+      printf '%s\n' "${FAKE_FEDORA-45}"
+      exit 0
+    fi
     case "${FAKE_EVAL_MODE:-real}" in
       num2) printf '2\n'; exit 0 ;;
       bad) printf 'garbage\n'; exit 0 ;;
@@ -246,12 +271,86 @@ run_upd "$script" env FAKE_SUMS_FILE="$sums" \
 check "понижение EPOCH отклоняется" "1" "$upd_rc"
 check "при понижении EPOCH dnf не вызывается" "no" "$(dnf_called)"
 
-# 14. Успешное обновление (с CRLF и uppercase hex).
+# 14. Успешное обновление (fallback на SHA256SUMS с CRLF и uppercase hex).
 printf '%s  epic-games-launcher-0.129.0-1.gitabcdef1.fc45.x86_64.rpm\r\n' "$good_sha_upper" >"$sums"
 run_upd "$script" env FAKE_SUMS_FILE="$sums"
 check "успешное обновление даёт rc=0" "0" "$upd_rc"
 check "dnf upgrade вызван ровно 1 раз" "1" "$(wc -l <"$dnf_log" 2>/dev/null || echo 0)"
 check "dnf получил --assumeyes и путь к RPM" "yes" \
   "$(grep -q '^upgrade --assumeyes .*/epic-games-launcher-0.129.0-1.gitabcdef1.fc45.x86_64.rpm$' "$dnf_log" && echo yes || echo no)"
+
+# 15. Мульти-Fedora: SHA256SUMS.fc44 имеет приоритет над SHA256SUMS, отклонение чужой fc45 на fc44,
+# ошибка 500 от SHA256SUMS.fc44 не откатывается на SHA256SUMS, невалидный %{?fedora}.
+sums_fc44="$work/SHA256SUMS.fc44"
+printf '%s  epic-games-launcher-0.129.0-1.gitabcdef1.fc44.x86_64.rpm\n' "$good_sha" >"$sums_fc44"
+printf '%s  epic-games-launcher-0.130.0-1.gitabcdef2.fc45.x86_64.rpm\n' "$good_sha" >"$sums"
+run_upd "$script" env \
+  FAKE_FEDORA=44 FAKE_EXPECT_FC=44 \
+  FAKE_INSTALLED='0|0.128.0-2.git2056f81.fc44\n' \
+  FAKE_FC_HTTP_STATUS=200 FAKE_FC_SUMS_FILE="$sums_fc44" \
+  FAKE_SUMS_FILE="$sums" \
+  FAKE_QP_META='epic-games-launcher|x86_64|0|0.129.0-1.gitabcdef1.fc44\n'
+check "Fedora 44 выбирает SHA256SUMS.fc44 и ставит .fc44 (rc=0)" "0" "$upd_rc"
+check "Fedora 44 передаёт в dnf именно .fc44.x86_64.rpm" "yes" \
+  "$(grep -q '^upgrade --assumeyes .*/epic-games-launcher-0.129.0-1.gitabcdef1.fc44.x86_64.rpm$' "$dnf_log" && echo yes || echo no)"
+
+# Fallback на SHA256SUMS, где есть только .fc45, на системе Fedora 44 -> строго отклоняется.
+run_upd "$script" env \
+  FAKE_FEDORA=44 \
+  FAKE_INSTALLED='0|0.128.0-2.git2056f81.fc44\n' \
+  FAKE_FC_HTTP_STATUS=404 \
+  FAKE_SUMS_FILE="$sums" \
+  FAKE_QP_META='epic-games-launcher|x86_64|0|0.130.0-1.gitabcdef2.fc45\n'
+check "Fedora 44 отклоняет .fc45 из fallback SHA256SUMS (rc=1)" "1" "$upd_rc"
+check "сообщение при .fc45 в fallback SHA256SUMS указывает на fc44" "yes" \
+  "$(grep -q 'expected one epic-games-launcher RPM for fc44 in SHA256SUMS' <<<"$upd_out" && echo yes || echo no)"
+check "при чужой Fedora из SHA256SUMS dnf не вызывается" "no" "$(dnf_called)"
+
+# Если в SHA256SUMS.fc44 ошибочно указан .fc45 -> тоже отклоняется.
+run_upd "$script" env \
+  FAKE_FEDORA=44 \
+  FAKE_INSTALLED='0|0.128.0-2.git2056f81.fc44\n' \
+  FAKE_FC_HTTP_STATUS=200 FAKE_FC_SUMS_FILE="$sums" \
+  FAKE_QP_META='epic-games-launcher|x86_64|0|0.130.0-1.gitabcdef2.fc45\n'
+check "Fedora 44 отклоняет .fc45 даже из SHA256SUMS.fc44 (rc=1)" "1" "$upd_rc"
+check "сообщение при .fc45 в SHA256SUMS.fc44 указывает на SHA256SUMS.fc44" "yes" \
+  "$(grep -q 'expected one epic-games-launcher RPM for fc44 in SHA256SUMS.fc44' <<<"$upd_out" && echo yes || echo no)"
+check "при чужой Fedora из SHA256SUMS.fc44 dnf не вызывается" "no" "$(dnf_called)"
+
+# HTTP 500 и сетевая ошибка curl при запросе SHA256SUMS.fc44 не откатываются на SHA256SUMS.
+printf '%s  epic-games-launcher-0.129.0-1.gitabcdef1.fc44.x86_64.rpm\n' "$good_sha" >"$sums"
+run_upd "$script" env \
+  FAKE_FEDORA=44 \
+  FAKE_INSTALLED='0|0.128.0-2.git2056f81.fc44\n' \
+  FAKE_FC_HTTP_STATUS=500 \
+  FAKE_SUMS_FILE="$sums" \
+  FAKE_QP_META='epic-games-launcher|x86_64|0|0.129.0-1.gitabcdef1.fc44\n'
+check "HTTP 500 от SHA256SUMS.fc44 не откатывается на SHA256SUMS (rc=1)" "1" "$upd_rc"
+check "сообщение при HTTP 500 указывает на SHA256SUMS.fc44" "yes" \
+  "$(grep -q 'SHA256SUMS.fc44 returned HTTP 500' <<<"$upd_out" && echo yes || echo no)"
+check "при HTTP 500 от SHA256SUMS.fc44 dnf не вызывается" "no" "$(dnf_called)"
+
+run_upd "$script" env \
+  FAKE_FEDORA=44 \
+  FAKE_INSTALLED='0|0.128.0-2.git2056f81.fc44\n' \
+  FAKE_FC_CURL_RC=6 \
+  FAKE_SUMS_FILE="$sums" \
+  FAKE_QP_META='epic-games-launcher|x86_64|0|0.129.0-1.gitabcdef1.fc44\n'
+check "сетевая ошибка curl на SHA256SUMS.fc44 не откатывается (rc=6)" "6" "$upd_rc"
+check "при сетевой ошибке curl dnf не вызывается" "no" "$(dnf_called)"
+
+# Невалидный или пустой %{?fedora} -> rc=1 с точным сообщением и без вызова dnf.
+for bad_fc in "" "0" "045" "45beta"; do
+  run_upd "$script" env FAKE_FEDORA="$bad_fc" FAKE_SUMS_FILE="$sums"
+  check "невалидный %{?fedora}='$bad_fc' отклоняется (rc=1)" "1" "$upd_rc"
+  check "сообщение для %{?fedora}='$bad_fc' указывает на unsupported Fedora" "yes" \
+    "$(grep -q 'unsupported Fedora release' <<<"$upd_out" && echo yes || echo no)"
+  check "при %{?fedora}='$bad_fc' dnf не вызывается" "no" "$(dnf_called)"
+done
+run_upd "$script" env FAKE_FEDORA_FAIL=1 FAKE_SUMS_FILE="$sums"
+check "ошибка rpm --eval %{?fedora} отклоняется (rc=1)" "1" "$upd_rc"
+check "сообщение при сбое rpm --eval указывает на failed to determine" "yes" \
+  "$(grep -q 'failed to determine Fedora version' <<<"$upd_out" && echo yes || echo no)"
+check "при сбое rpm --eval %{?fedora} dnf не вызывается" "no" "$(dnf_called)"
 
 finish_checks

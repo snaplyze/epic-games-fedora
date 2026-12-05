@@ -27,14 +27,14 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-04`; P2 — `AUD-19`; P3 — `AUD-22`, `AUD-25`.
+**Первая выполнимая очередь (без блокеров):** P2 — `AUD-19`; P3 — `AUD-22`, `AUD-25`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
 | [AUD-01](#aud-01) | P1 | Продукт (hook/router, гонка + форки) | нет | [#4](https://github.com/snaplyze/epic-games-fedora/issues/4) | DONE |
 | [AUD-02](#aud-02) | P1 | Продукт (systemd `.path`/`.service`) | `AUD-01` | [#5](https://github.com/snaplyze/epic-games-fedora/issues/5) | DONE |
 | [AUD-03](#aud-03) | P1 | Данные (`umu-database.csv` RFC 4180) | нет | [#6](https://github.com/snaplyze/epic-games-fedora/issues/6) | DONE |
-| [AUD-04](#aud-04) | P1 | Доставка (мульти-Fedora релизы) | `AUD-06`, `AUD-09` | [#7](https://github.com/snaplyze/epic-games-fedora/issues/7) | OPEN |
+| [AUD-04](#aud-04) | P1 | Доставка (мульти-Fedora релизы) | `AUD-06`, `AUD-09` | [#7](https://github.com/snaplyze/epic-games-fedora/issues/7) | DONE |
 | [AUD-05](#aud-05) | P1 | CI (`install-test` в чистом контейнере) | нет | [#8](https://github.com/snaplyze/epic-games-fedora/issues/8) | DONE |
 | [AUD-06](#aud-06) | P1 | Тесты + данные (`epic-games-update`) | нет | [#9](https://github.com/snaplyze/epic-games-fedora/issues/9) | DONE |
 | [AUD-07](#aud-07) | P1 | Тесты (`proton-hook-test`, `protons.rs`, `lib.sh`) | `AUD-01` | [#10](https://github.com/snaplyze/epic-games-fedora/issues/10) | DONE |
@@ -111,7 +111,7 @@
 - **Влияние:** при смене стабильной Fedora автообновления у пользователей Fedora `N` пытаются ставить пакет под ABI Fedora `N+1`, а без новой версии Epic релиз под новую Fedora не выходит, пока не изменится тег; публикация нескольких RPM в общий `SHA256SUMS` сломала бы старые клиенты.
 - **Результат и принятое решение (L; одобрено владельцем 2026-12-05; риски: нужен переходный релиз для старых клиентов, матрица ×2 по времени CI компенсируется `AUD-09`):** остаться на **GitHub Releases** (2 GiB/ассет, без внешней инфраструктуры и без порога 100 МБ git/GitHub Pages) через двухэтапную миграцию: (1) научить `epic-games-update` определять `fc$(rpm --eval '%{fedora}')`, читать `SHA256SUMS.fc<N>` (строго проверяя `.fc<N>.x86_64.rpm` и отказываясь ставить чужую Fedora) с fallback на `SHA256SUMS`; (2) перевести `package.yml`/`release.yml` на матрицу активных стабильных релизов Fedora (`N` и `N-1` из `releases.json`), публикуя per-Fedora RPM + `SHA256SUMS.fc<N>` и сохраняя однострочный `SHA256SUMS` для совместимости на переходный период.
 - **Приёмка:** CI собирает и проверяет RPM для Fedora `N` и `N-1`; `epic-games-update` на `N-1` выбирает строго `.fc<N-1>.x86_64.rpm` и отклоняет `.fc<N>`; тесты `tests/update-test.sh` покрывают обе ветки и fallback.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: выбран вариант GitHub Releases + `SHA256SUMS.fc<N>` (одобрено владельцем); проверка: не запускалась; след. шаг: после `AUD-06` и `AUD-09`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: `libexec/epic-games-update` определяет Fedora через `rpm --eval '%{?fedora}'`, запрашивает `SHA256SUMS.fc<N>` с откатом на `SHA256SUMS` строго при HTTP 404 и отклоняет чужую Fedora; `package.yml` строит и тестирует матрицу активных стабильных Fedora (`N`, `N-1`, с защитой `fromJson` при пропуске); `release.yml` публикует и аттестует все per-Fedora RPM + `SHA256SUMS.fc<N>` + переходный `SHA256SUMS`; обновлены `AGENTS.md` и `tests/update-test.sh`; проверка: PASS (`tests/update-test.sh` 71/71, `shellcheck`, YAML, живой прогон матрицы `["45","44"]`, подтверждается в CI PR).
 
 #### AUD-05
 **Вынести шаг CI «Install on clean Fedora» в отдельный чистый контейнер без сборочных пакетов**
@@ -172,6 +172,7 @@
   - *Инварианты:* офлайн-сборка Rust `--offline --locked` внутри `rpmbuild`, чистое дерево `git status`, неизменность набора обязательных проверок `%check`/`verify-package`/`install-test`, безопасная работа required checks (без зависания `Expected`), файлы, входящие в RPM (`README.md`, `LICENSE`), продолжают запускать сборку.
   - *Базовый замер (CI `47422096789` на PR `#2` + push `47423158081`; до `AUD-09` на PR `#36` `47450539212`):* `Lint scripts` 6–11 с, `Resolve current Fedora` 6–7 с, `RPM / Fedora 45` 312–327 с (`Install build tools` 27–28 с, `Build RPM` **223–256 с** = 0.65 с AppImage + 7 с source-archive + 102 с `%build` Rust + 28 с `%check` + **116 с** сжатие RPM `w19.zstdio`, размер RPM `94.03 MiB`), `Verify` 10 с, `Install` 55 с; doc-only PR+merge ≈ 11 мин.
   - *Целевой предел:* doc-only (`AGENTS.md`/`docs/**`) пропускает сборку RPM; push только `packaging/RELEASE` не дублирует сборку; ранние проверки (`shellcheck`, `desktop-file-validate`, `tests/{proton-hook,launch,update}-test.sh`) падают в первой джобе; `Build RPM` ≥2× быстрее базы при размере RPM ≤110 MiB и полном сохранении проверок (принято с разрешения владельца от 2026-12-05).
+  - *Замер в CI до/после (`47422096789` / `47450539212` → PR `#37` `47453536274`, холодный кэш):* `Build RPM` `256s / 223s` → **`95s`** (**2.35–2.69× быстрее**), `RPM / Fedora 45` `327s / 312s` → **`198s`** (-114s), `Resolve Fedora` `6–7s` → **`4s`**, `Lint and fast checks` **`21s`** (ShellCheck + `desktop-file-validate` + все 3 shell-набора за `2s`), `Install / Fedora 45` `55s` → **`51s`**.
   - *Замер `H-09` и сжатия RPM (`podman` `fedora:45`, до/после):* Rust `build+test` `109.65s` (`88.87s` + `20.78s`, `620 КБ`) → `58.97s` (`53.33s` + `5.64s`, `690 КБ`, PIE + Full RELRO сохранены); сжатие RPM `w19.zstdio` `89.56s` (`94.03 MiB`) → `w12T0.zstdio` `3.62s` (`101.60 MiB`, **24.7× быстрее**, `rpmlint --strict`: 0 errors / 0 warnings); полный `build-rpm.sh` в `podman`: `86.98s` (`101.64 MiB`). Скачивание AppImage с CDN занимает `0.65s` (CI `47450539212`) и не имеет upstream-хеша, поэтому кэш AppImage не добавлялся (для `actions/cache` кэшируются только `registry/index` и `registry/cache`, проверяемые по `Cargo.lock`).
   - *Способ сравнения:* таблица wall-time CI по шагам до/после на одинаковом коммите и версии Fedora/Epic (холодный и тёплый прогон + doc-only PR + bump `packaging/RELEASE`), плюс сравнение размера итогового RPM.
   - *Что удаляется:* полная сборка RPM на изменениях только `AGENTS.md`/`docs/**`, дублирующая сборка `Package` при push только `packaging/RELEASE`, генерация отбрасываемого `-Cdebuginfo=2` в Rust, повторный fat-LTO в `%check` (по итогам замера `H-09`), лишний `docker pull` в `fedora-release`.

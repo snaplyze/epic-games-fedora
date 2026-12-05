@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Обновляет пакет epic-games-launcher из последнего опубликованного GitHub Release.
 #
-# Запускается таймером epic-games-fedora-update.timer от root. Читает SHA256SUMS
-# последнего релиза, и если там RPM новее установленного, скачивает его,
-# сверяет SHA256 и метаданные пакета и ставит через dnf.
+# Запускается таймером epic-games-fedora-update.timer от root. Читает
+# SHA256SUMS.fc<VERSION_ID> (с откатом на SHA256SUMS для переходного периода)
+# последнего релиза, и если там RPM для текущей Fedora новее установленного,
+# скачивает его, сверяет SHA256 и метаданные пакета и ставит через dnf.
 #
 # Использование:
 #   epic-games-update           проверить и установить обновление
@@ -37,6 +38,25 @@ fetch() {
     --retry 3 --connect-timeout 15 --max-time "$max_time" \
     --output "$output" "$url"
 }
+
+fetch_sums() {
+  local url=$1 output=$2
+  curl --silent --show-error --location \
+    --proto '=https' --proto-redir '=https' \
+    --retry 3 --connect-timeout 15 --max-time 60 \
+    --output "$output" --write-out '%{http_code}' \
+    "$url"
+}
+
+if ! fedora_id=$(rpm --eval '%{?fedora}'); then
+  echo "epic-games-update: failed to determine Fedora version" >&2
+  exit 1
+fi
+if [[ ! $fedora_id =~ ^[1-9][0-9]*$ ]]; then
+  echo "epic-games-update: unsupported Fedora release (%{fedora}='$fedora_id')" >&2
+  exit 1
+fi
+dist_tag="fc$fedora_id"
 
 # 1, если $1 новее $2; 0, если равны; -1, если старее (сравнение EVR как в rpm).
 evr_compare() {
@@ -72,11 +92,12 @@ fi
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 
-sums_status=$(curl --silent --show-error --location \
-  --proto '=https' --proto-redir '=https' \
-  --retry 3 --connect-timeout 15 --max-time 60 \
-  --output "$work_dir/SHA256SUMS" --write-out '%{http_code}' \
-  "$base_url/SHA256SUMS")
+sums_name="SHA256SUMS.$dist_tag"
+sums_status=$(fetch_sums "$base_url/$sums_name" "$work_dir/SHA256SUMS")
+if [[ $sums_status == 404 ]]; then
+  sums_name="SHA256SUMS"
+  sums_status=$(fetch_sums "$base_url/$sums_name" "$work_dir/SHA256SUMS")
+fi
 case $sums_status in
   200) ;;
   404)
@@ -84,13 +105,13 @@ case $sums_status in
     exit 0
     ;;
   *)
-    echo "epic-games-update: $base_url/SHA256SUMS returned HTTP $sums_status" >&2
+    echo "epic-games-update: $base_url/$sums_name returned HTTP $sums_status" >&2
     exit 1
     ;;
 esac
 
 mapfile -t rpm_lines < <(
-  awk -v prefix="$package-" -v suffix=".$arch.rpm" '
+  awk -v prefix="$package-" -v suffix=".$dist_tag.$arch.rpm" '
     {
       sub(/\r$/, "")
       if (NF == 2 && index($2, prefix) == 1 &&
@@ -103,12 +124,12 @@ mapfile -t rpm_lines < <(
   ' "$work_dir/SHA256SUMS"
 )
 if ((${#rpm_lines[@]} != 1)); then
-  echo "epic-games-update: expected one $package RPM in SHA256SUMS, found ${#rpm_lines[@]}" >&2
+  echo "epic-games-update: expected one $package RPM for $dist_tag in $sums_name, found ${#rpm_lines[@]}" >&2
   exit 1
 fi
 read -r rpm_sha256 rpm_file <<<"${rpm_lines[0]}"
 [[ $rpm_sha256 =~ ^[0-9a-fA-F]{64}$ ]] || {
-  echo "epic-games-update: invalid checksum in SHA256SUMS" >&2
+  echo "epic-games-update: invalid checksum in $sums_name" >&2
   exit 1
 }
 
