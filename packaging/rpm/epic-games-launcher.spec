@@ -22,7 +22,7 @@
 
 Name:           %{appname}
 Version:        %{epic_version}
-Release:        %{pkgrel}.git%{epic_gitrev}%{?dist}
+Release:        %{pkgrel}%{?release_seq:.%{release_seq}}.git%{epic_gitrev}%{?dist}
 Summary:        Epic Games Launcher with automatic updates and Proton selection (unofficial)
 License:        LicenseRef-Proprietary AND MIT
 URL:            https://github.com/%{update_repo}
@@ -34,6 +34,7 @@ BuildRequires:  /usr/bin/flock
 BuildRequires:  binutils
 BuildRequires:  cargo
 BuildRequires:  desktop-file-utils
+BuildRequires:  findutils
 BuildRequires:  gawk
 BuildRequires:  gcc
 BuildRequires:  gtk3-devel
@@ -80,11 +81,19 @@ offset=$(LC_ALL=C readelf -h %{SOURCE0} | awk '
   /Size of section headers/   {z = $5}
   /Number of section headers/ {n = $5}
   END {print s + z * n}')
+if ! [[ $offset =~ ^[1-9][0-9]*$ ]]; then
+  echo "Некорректное смещение squashfs в AppImage: $offset" >&2
+  exit 1
+fi
 unsquashfs -q -no-xattrs -o "$offset" -d appdir %{SOURCE0} \
   usr/bin/EpicGamesLauncher \
   usr/lib/libEOSSDK-Linux-Shipping.so \
   usr/lib/%{appname} \
   usr/share/icons
+if [[ -n $(find appdir \( -type l -o \( ! -type f ! -type d \) -o -perm /6000 -o -perm -0002 \) -print -quit) ]]; then
+  echo "В распакованном AppImage обнаружены симлинки, спецфайлы или небезопасные права" >&2
+  exit 1
+fi
 if ! grep -aqF "EpicGamesLauncher/%{epic_version}+g%{epic_gitrev}" appdir/usr/bin/EpicGamesLauncher; then
   echo "Версия в AppImage не совпадает с %{epic_version}+g%{epic_gitrev}" >&2
   exit 1
@@ -109,7 +118,9 @@ install -Dpm0755 usr/lib/libEOSSDK-Linux-Shipping.so \
   %{buildroot}%{_prefix}/lib/libEOSSDK-Linux-Shipping.so
 # Tauri ищет ресурсы в <каталог бинарника>/../lib/<имя пакета>.
 install -dm0755 %{buildroot}%{_prefix}/lib/%{appname}
-cp -a usr/lib/%{appname}/. %{buildroot}%{_prefix}/lib/%{appname}/
+cp -R --no-dereference usr/lib/%{appname}/. %{buildroot}%{_prefix}/lib/%{appname}/
+find %{buildroot}%{_prefix}/lib/%{appname} -type d -exec chmod 0755 {} +
+find %{buildroot}%{_prefix}/lib/%{appname} -type f -exec chmod 0644 {} +
 chmod 0755 %{buildroot}%{_prefix}/lib/%{appname}/libEOSSDK-Linux-Shipping.so
 for icon in usr/share/icons/hicolor/*/apps/EpicGamesLauncher.png; do
   install -Dpm0644 "$icon" "%{buildroot}%{_datadir}/${icon#usr/share/}"

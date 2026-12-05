@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Проверяет собранный RPM: состав файлов, зависимости, rpmlint.
+# Проверяет собранный RPM: состав файлов, зависимости, подстановки, трей и rpmlint --strict.
 # Использование: verify-package.sh <файл.rpm>
 
 set -euo pipefail
@@ -39,12 +39,23 @@ done
 
 requires=$(rpm -qp --requires "$rpm_file")
 grep -q '^libEOSSDK' <<<"$requires" && fail "пакет требует libEOSSDK извне"
-for dep in 'libwebkit2gtk-4.1.so.0()(64bit)' 'libadwaita-1.so.0()(64bit)' '/usr/bin/dnf' curl; do
+for dep in \
+  'libwebkit2gtk-4.1.so.0()(64bit)' \
+  'libadwaita-1.so.0()(64bit)' \
+  'libayatana-appindicator-gtk3(x86-64)' \
+  '/usr/bin/dnf' \
+  '/usr/bin/flock' \
+  '/usr/bin/notify-send' \
+  curl; do
   grep -qxF "$dep" <<<"$requires" || fail "нет зависимости $dep"
 done
-grep -q '^libEOSSDK' <<<"$(rpm -qp --provides "$rpm_file")" && fail "пакет объявляет libEOSSDK как общую библиотеку"
 
-# Адрес релизов подставлен при сборке.
+provides=$(rpm -qp --provides "$rpm_file")
+grep -q '^libEOSSDK' <<<"$provides" && fail "пакет объявляет libEOSSDK как общую библиотеку"
+grep -q 'libepic-games-fedora-tray' <<<"$provides" && fail "утечка libepic-games-fedora-tray в Provides"
+grep -q 'libayatana-appindicator3' <<<"$provides" && fail "утечка libayatana-appindicator3 в Provides"
+
+# Адрес релизов подставлен во всех 3 файлах с @UPDATE_REPO@, библиотека трея валидна.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # Через файл, а не канал: cpio закрывает вход, найдя все файлы, и rpm2cpio
@@ -53,8 +64,17 @@ rpm2cpio "$rpm_file" >"$work/payload.cpio"
 (cd "$work" && cpio -idm --quiet <payload.cpio \
   ./usr/libexec/epic-games-fedora/epic-games-update \
   ./usr/lib/systemd/system/epic-games-fedora-update.service \
+  ./usr/lib/systemd/system/epic-games-fedora-update.timer \
   ./usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1)
-grep -rq '@UPDATE_REPO@' "$work" && fail "не подставлен @UPDATE_REPO@"
+rm -f "$work/payload.cpio"
+
+for text_file in \
+  "$work/usr/libexec/epic-games-fedora/epic-games-update" \
+  "$work/usr/lib/systemd/system/epic-games-fedora-update.service" \
+  "$work/usr/lib/systemd/system/epic-games-fedora-update.timer"; do
+  [[ -f $text_file ]] || { fail "не извлечён $text_file"; continue; }
+  grep -qF '@UPDATE_REPO@' "$text_file" && fail "не подставлен @UPDATE_REPO@ в $(basename "$text_file")"
+done
 
 # Подменная библиотека трея: своя soname и настоящая библиотека по абсолютному пути.
 tray_dynamic=$(readelf -d "$work/usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1")
@@ -62,7 +82,7 @@ grep -qF '[libepic-games-fedora-tray.so]' <<<"$tray_dynamic" || fail "у биб�
 grep -qF '[/usr/lib64/libayatana-appindicator3.so.1]' <<<"$tray_dynamic" ||
   fail "библиотека трея не зависит от настоящей по абсолютному пути"
 
-rpmlint -r "$repo_root/packaging/rpm/epic-games-launcher.rpmlintrc" "$rpm_file" || fail "rpmlint нашёл ошибки"
+rpmlint --strict -r "$repo_root/packaging/rpm/epic-games-launcher.rpmlintrc" "$rpm_file" || fail "rpmlint --strict нашёл замечания"
 
 if ((failures)); then
   echo "verify-package: ошибок: $failures" >&2
