@@ -27,7 +27,7 @@
 
 ### Сводная очередь (`Аудит 2026-12-05`)
 
-**Первая выполнимая очередь (без блокеров):** P1 — `AUD-09`; P2 — `AUD-19`; P3 — `AUD-22`, `AUD-25`.
+**Первая выполнимая очередь (без блокеров):** P1 — `AUD-04`; P2 — `AUD-19`; P3 — `AUD-22`, `AUD-25`.
 
 | ID | Приор. | Область / категория | Зависимости | Трекер | Статус |
 | --- | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@
 | [AUD-06](#aud-06) | P1 | Тесты + данные (`epic-games-update`) | нет | [#9](https://github.com/snaplyze/epic-games-fedora/issues/9) | DONE |
 | [AUD-07](#aud-07) | P1 | Тесты (`proton-hook-test`, `protons.rs`, `lib.sh`) | `AUD-01` | [#10](https://github.com/snaplyze/epic-games-fedora/issues/10) | DONE |
 | [AUD-08](#aud-08) | P1 | Тесты (`tray-shim-check` + CI `xvfb-run`) | `AUD-07`, `AUD-11` | [#11](https://github.com/snaplyze/epic-games-fedora/issues/11) | DONE |
-| [AUD-09](#aud-09) | P1 | CI (стоимость `Package` и `Build RPM`) | `AUD-05`, `AUD-06`, `AUD-07` | [#12](https://github.com/snaplyze/epic-games-fedora/issues/12) | OPEN |
+| [AUD-09](#aud-09) | P1 | CI (стоимость `Package` и `Build RPM`) | `AUD-05`, `AUD-06`, `AUD-07` | [#12](https://github.com/snaplyze/epic-games-fedora/issues/12) | DONE |
 | [AUD-10](#aud-10) | P2 | Данные (`proton.conf` + атомарный `save`) | нет | [#13](https://github.com/snaplyze/epic-games-fedora/issues/13) | DONE |
 | [AUD-11](#aud-11) | P2 | Продукт + тесты (`tray`, `LD_LIBRARY_PATH`, `launch`) | нет | [#14](https://github.com/snaplyze/epic-games-fedora/issues/14) | DONE |
 | [AUD-12](#aud-12) | P2 | Продукт (`router` `--`, `-f && -x`, `notify-send`) | нет | [#15](https://github.com/snaplyze/epic-games-fedora/issues/15) | DONE |
@@ -170,13 +170,14 @@
 - **Производительность (CI):**
   - *Путь и нагрузка:* workflow `Package` на (a) doc-only PR, (b) push с `packaging/RELEASE`, (c) кодовом PR (холодный и тёплый кеш).
   - *Инварианты:* офлайн-сборка Rust `--offline --locked` внутри `rpmbuild`, чистое дерево `git status`, неизменность набора обязательных проверок `%check`/`verify-package`/`install-test`, безопасная работа required checks (без зависания `Expected`), файлы, входящие в RPM (`README.md`, `LICENSE`), продолжают запускать сборку.
-  - *Базовый замер (CI `47422096789` на PR `#2` + push `47423158081`):* `Lint scripts` 11 с, `Resolve current Fedora` 7 с, `RPM / Fedora 45` 5 м 27 с (`Install build tools` 28 с, `Build RPM` **256 с** = 1 с AppImage + 7 с source-archive + 102 с `%build` Rust + 28 с `%check` [20.56 с сборка `cargo test --release` при 0.00 с тестов + ~7 с shell] + **116 с** сжатие RPM, `Verify` 10 с, `Install` 8 с, `Upload` 5 с); doc-only PR+merge ≈ 11 мин.
-  - *Целевой предел:* цель не задана: нужно решение владельца.
+  - *Базовый замер (CI `47422096789` на PR `#2` + push `47423158081`; до `AUD-09` на PR `#36` `47450539212`):* `Lint scripts` 6–11 с, `Resolve current Fedora` 6–7 с, `RPM / Fedora 45` 312–327 с (`Install build tools` 27–28 с, `Build RPM` **223–256 с** = 0.65 с AppImage + 7 с source-archive + 102 с `%build` Rust + 28 с `%check` + **116 с** сжатие RPM `w19.zstdio`, размер RPM `94.03 MiB`), `Verify` 10 с, `Install` 55 с; doc-only PR+merge ≈ 11 мин.
+  - *Целевой предел:* doc-only (`AGENTS.md`/`docs/**`) пропускает сборку RPM; push только `packaging/RELEASE` не дублирует сборку; ранние проверки (`shellcheck`, `desktop-file-validate`, `tests/{proton-hook,launch,update}-test.sh`) падают в первой джобе; `Build RPM` ≥2× быстрее базы при размере RPM ≤110 MiB и полном сохранении проверок (принято с разрешения владельца от 2026-12-05).
+  - *Замер `H-09` и сжатия RPM (`podman` `fedora:45`, до/после):* Rust `build+test` `109.65s` (`88.87s` + `20.78s`, `620 КБ`) → `58.97s` (`53.33s` + `5.64s`, `690 КБ`, PIE + Full RELRO сохранены); сжатие RPM `w19.zstdio` `89.56s` (`94.03 MiB`) → `w12T0.zstdio` `3.62s` (`101.60 MiB`, **24.7× быстрее**, `rpmlint --strict`: 0 errors / 0 warnings); полный `build-rpm.sh` в `podman`: `86.98s` (`101.64 MiB`). Скачивание AppImage с CDN занимает `0.65s` (CI `47450539212`) и не имеет upstream-хеша, поэтому кэш AppImage не добавлялся (для `actions/cache` кэшируются только `registry/index` и `registry/cache`, проверяемые по `Cargo.lock`).
   - *Способ сравнения:* таблица wall-time CI по шагам до/после на одинаковом коммите и версии Fedora/Epic (холодный и тёплый прогон + doc-only PR + bump `packaging/RELEASE`), плюс сравнение размера итогового RPM.
   - *Что удаляется:* полная сборка RPM на изменениях только `AGENTS.md`/`docs/**`, дублирующая сборка `Package` при push только `packaging/RELEASE`, генерация отбрасываемого `-Cdebuginfo=2` в Rust, повторный fat-LTO в `%check` (по итогам замера `H-09`), лишний `docker pull` в `fedora-release`.
-- **Результат и решение (M; риски: проверить `H-09` и размер RPM при изменении `lto`/`%_binary_payload`):** (1) условная классификация путей в `package.yml` (безусловно для `workflow_call`/`workflow_dispatch`) + исключение дубля при push только `packaging/RELEASE`; (2) вынос `shellcheck`, `desktop-file-validate`, `proton-hook-test.sh`, `update-test.sh` в раннюю джобу (оставив и в `%check`); (3) убрать `-Cdebuginfo=2`, оценить `lto = "thin"` и сжатие payload RPM (`%_binary_payload`), включить `XZ_OPT="-T0"` в `create-source-archive.sh`, получать digest Fedora без полного `docker pull`; (4) добавить `actions/cache` для `~/.cargo` (по `Cargo.lock`) и `AppImage` (по версии `stable-target.json`).
+- **Результат и решение (M; риски: проверить `H-09` и размер RPM при изменении `lto`/`%_binary_payload`):** (1) условная классификация путей в `package.yml` (безусловно для `workflow_call`/`workflow_dispatch`) + исключение дубля при push только `packaging/RELEASE`; (2) вынос `shellcheck`, `desktop-file-validate`, `proton-hook-test.sh`, `update-test.sh` в раннюю джобу (оставив и в `%check`); (3) убрать `-Cdebuginfo=2`, оценить `lto = "thin"` и сжатие payload RPM (`%_binary_payload`), включить `XZ_OPT="-T0"` в `create-source-archive.sh`, получать digest Fedora без полного `docker pull`; (4) добавить `actions/cache` для `~/.cargo` (по `Cargo.lock`) и оценить кэш `AppImage` (отброшен по замерам `0.65s` CDN и отсутствию upstream-хеша).
 - **Приёмка:** таблица замеров CI до/после подтверждает отсутствие сборки RPM на doc-only (`AGENTS.md`/`docs/**`), 1 сборку на bump `packaging/RELEASE`, раннее падение быстрых тестов и ускорение `Build RPM` при соблюдении всех инвариантов.
-- **Текущая запись:** статус `OPEN`; исполнитель: нет; решение: не начато; проверка: не запускалась; след. шаг: после `AUD-05`/`AUD-06`/`AUD-07` с замером `H-09`; неудачные попытки: нет.
+- **Текущая запись:** статус `DONE`; решение: классификация путей (`git diff -z --no-renames`, пропуск `AGENTS.md`/`docs/*` и push только `packaging/RELEASE`) + ранние shell/desktop-тесты в `lint`; OCI manifest API + проверка body SHA256 без `docker pull` в `fedora-release` и `/etc/os-release` в контейнерах; `actions/cache` для `cargo-home/registry/{index,cache}`; `lto = "thin"` в `Cargo.toml`, `%adjust_rustflags` (`-Cdebuginfo=0`, без `-Ccodegen-units=1`) в `%build`/`%check`, `%_binary_payload w12T0.zstdio`, `XZ_OPT="-T0"`; проверка: PASS (`podman` `build-rpm.sh` `86.98s` + `verify-package.sh` `rpmlint --strict`, `readelf` PIE+RELRO, подтверждается в CI PR).
 
 ---
 

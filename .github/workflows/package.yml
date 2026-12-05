@@ -41,14 +41,75 @@ env:
 
 jobs:
   lint:
-    name: Lint scripts
+    name: Lint and fast checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      build-rpm: ${{ steps.changes.outputs.build-rpm }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_rpm=true
+          if [[ $EVENT_NAME == pull_request || $EVENT_NAME == push ]]; then
+            diff_file=$(mktemp)
+            trap 'rm -f "$diff_file"' EXIT
+            diff_ok=true
+            changed=()
+            if [[ $EVENT_NAME == pull_request ]]; then
+              if [[ -n $PR_BASE_SHA && -n $PR_HEAD_SHA ]] &&
+                 git cat-file -e "$PR_BASE_SHA^{commit}" 2>/dev/null &&
+                 git cat-file -e "$PR_HEAD_SHA^{commit}" 2>/dev/null &&
+                 git diff -z --no-renames --name-only "$PR_BASE_SHA...$PR_HEAD_SHA" >"$diff_file"; then
+                mapfile -d '' -t changed <"$diff_file"
+              else
+                diff_ok=false
+              fi
+            else
+              if [[ -n $PUSH_BEFORE_SHA && $PUSH_BEFORE_SHA != 0000000000000000000000000000000000000000 ]] &&
+                 git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null &&
+                 git cat-file -e "$PUSH_AFTER_SHA^{commit}" 2>/dev/null &&
+                 git diff -z --no-renames --name-only "$PUSH_BEFORE_SHA" "$PUSH_AFTER_SHA" >"$diff_file"; then
+                mapfile -d '' -t changed <"$diff_file"
+              else
+                diff_ok=false
+              fi
+            fi
+
+            if [[ $diff_ok == true && ${#changed[@]} -gt 0 ]]; then
+              non_doc=()
+              for path in "${changed[@]}"; do
+                case "$path" in
+                  AGENTS.md | docs/*) ;;
+                  *) non_doc+=("$path") ;;
+                esac
+              done
+              if ((${#non_doc[@]} == 0)); then
+                echo "Doc-only change (AGENTS.md / docs/**); skipping RPM build."
+                build_rpm=false
+              elif [[ $EVENT_NAME == push && ${#non_doc[@]} -eq 1 && ${non_doc[0]} == packaging/RELEASE ]]; then
+                echo "packaging/RELEASE bump on push is built by Release workflow; skipping duplicate RPM build."
+                build_rpm=false
+              else
+                printf 'Build-triggering changes (%d): %s\n' "${#non_doc[@]}" "${non_doc[*]}"
+              fi
+            fi
+          fi
+          printf 'build-rpm=%s\n' "$build_rpm" >> "$GITHUB_OUTPUT"
 
       - name: ShellCheck
         shell: bash
@@ -59,8 +120,26 @@ jobs:
             packaging/scripts/*.sh tests/*.sh tray/build.sh
           shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 
+      - name: Install fast-check tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends desktop-file-utils gawk rpm
+
+      - name: Run fast shell tests and desktop validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          desktop-file-validate data/applications/*.desktop
+          tests/proton-hook-test.sh
+          tests/launch-test.sh
+          tests/update-test.sh
+
   fedora-release:
     name: Resolve current Fedora
+    needs: lint
+    if: needs.lint.outputs.build-rpm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -93,25 +172,43 @@ jobs:
               else max | tostring end
           ' <<< "$release_metadata")
 
-          image_tag="registry.fedoraproject.org/fedora:$fedora_version"
-          docker pull "$image_tag"
-          image=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image_tag")
-          if [[ ! "$image" =~ ^registry\.fedoraproject\.org/fedora@sha256:[0-9a-f]{64}$ ]]; then
-            echo "Fedora image did not resolve to an immutable registry digest" >&2
+          manifest_headers=$(mktemp)
+          manifest_body=$(mktemp)
+          trap 'rm -f "$manifest_headers" "$manifest_body"' EXIT
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --retry 3 --connect-timeout 15 --max-time 60 \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+            --dump-header "$manifest_headers" \
+            --output "$manifest_body" \
+            "https://registry.fedoraproject.org/v2/fedora/manifests/$fedora_version"
+
+          digest=$(awk 'tolower($0) ~ /^docker-content-digest:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]\r]*$/, ""); d=$0 } END { print d }' "$manifest_headers")
+          if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Fedora registry did not return an immutable sha256 digest: '$digest'" >&2
             exit 1
           fi
-          actual_version=$(docker run --rm --read-only --network none \
-            --entrypoint /bin/sh "$image" -eu -c \
-            '. /etc/os-release; test "$ID" = fedora; printf "%s\n" "$VERSION_ID"')
-          if [[ "$actual_version" != "$fedora_version" ]]; then
-            echo "Fedora image version $actual_version does not match release $fedora_version" >&2
+          body_digest="sha256:$(sha256sum "$manifest_body" | awk '{print $1}')"
+          if [[ $body_digest != "$digest" ]]; then
+            echo "Fedora manifest body digest ($body_digest) does not match header ($digest)" >&2
             exit 1
           fi
+          jq -e '
+            (.schemaVersion == 2) and (
+              (has("manifests") and any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64"))
+              or has("config")
+            )
+          ' "$manifest_body" >/dev/null
+
+          image="registry.fedoraproject.org/fedora@$digest"
           printf 'version=%s\nimage=%s\n' "$fedora_version" "$image" >> "$GITHUB_OUTPUT"
 
   rpm:
-    name: RPM / Fedora ${{ needs.fedora-release.outputs.version }}
-    needs: fedora-release
+    name: ${{ needs.fedora-release.outputs.version != '' && format('RPM / Fedora {0}', needs.fedora-release.outputs.version) || 'RPM' }}
+    needs:
+      - lint
+      - fedora-release
+    if: needs.lint.outputs.build-rpm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:
@@ -120,6 +217,18 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Verify Fedora container
+        env:
+          EXPECTED_FEDORA_VERSION: ${{ needs.fedora-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          . /etc/os-release
+          if [[ ${ID:-} != fedora || ${VERSION_ID:-} != "$EXPECTED_FEDORA_VERSION" ]]; then
+            echo "Container OS (${ID:-}:${VERSION_ID:-}) does not match fedora:$EXPECTED_FEDORA_VERSION" >&2
+            exit 1
+          fi
+
       - name: Install Fedora build tools
         run: |
           set -euo pipefail
@@ -160,6 +269,16 @@ jobs:
         run: |
           set -euo pipefail
           xvfb-run -a tests/tray-shim-check.sh
+
+      - name: Cache Cargo registry
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/cargo-home/registry/index
+            ${{ runner.temp }}/cargo-home/registry/cache
+          key: cargo-registry-${{ runner.os }}-fc${{ needs.fedora-release.outputs.version }}-${{ hashFiles('proton-gui/Cargo.lock') }}
+          restore-keys: |
+            cargo-registry-${{ runner.os }}-fc${{ needs.fedora-release.outputs.version }}-
 
       - name: Rust fmt and clippy
         run: |
@@ -226,10 +345,12 @@ jobs:
           retention-days: 14
 
   install-test:
-    name: Install / Fedora ${{ needs.fedora-release.outputs.version }}
+    name: ${{ needs.fedora-release.outputs.version != '' && format('Install / Fedora {0}', needs.fedora-release.outputs.version) || 'Install' }}
     needs:
+      - lint
       - fedora-release
       - rpm
+    if: needs.lint.outputs.build-rpm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
@@ -245,8 +366,17 @@ jobs:
           path: dist
 
       - name: Install and verify on clean Fedora
+        env:
+          EXPECTED_FEDORA_VERSION: ${{ needs.fedora-release.outputs.version }}
         run: |
           set -euo pipefail
+          # shellcheck disable=SC1091
+          . /etc/os-release
+          if [[ ${ID:-} != fedora || ${VERSION_ID:-} != "$EXPECTED_FEDORA_VERSION" ]]; then
+            echo "Container OS (${ID:-}:${VERSION_ID:-}) does not match fedora:$EXPECTED_FEDORA_VERSION" >&2
+            exit 1
+          fi
+
           shopt -s nullglob
           rpms=(dist/epic-games-launcher-*.fc*.x86_64.rpm)
           shopt -u nullglob

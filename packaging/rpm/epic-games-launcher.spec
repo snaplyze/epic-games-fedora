@@ -15,6 +15,8 @@
 %global debug_package   %{nil}
 %global _build_id_links none
 %global __strip         /bin/true
+# Многопоточное zstd-сжатие ускоряет сборку ~320 МиБ бинарников Epic на порядок при близком размере RPM.
+%global _binary_payload w12T0.zstdio
 
 # EOS SDK лежит внутри пакета: не объявляем его общесистемной библиотекой.
 %global __provides_exclude_from ^(%{_prefix}/lib/.*\\.so|%{_libdir}/epic-games-fedora/.*)$
@@ -99,9 +101,20 @@ if ! grep -aqF "EpicGamesLauncher/%{epic_version}+g%{epic_gitrev}" appdir/usr/bi
   exit 1
 fi
 
+# Нормализация Fedora RUSTFLAGS: debug_package отключён, бинарник стрипается, поэтому
+# убираем отбрасываемый -Cdebuginfo=2 и принудительный -Ccodegen-units=1 с границами токенов.
+%define adjust_rustflags \
+RUSTFLAGS=" ${RUSTFLAGS} "; \
+RUSTFLAGS="${RUSTFLAGS// -Cdebuginfo=2 / -Cdebuginfo=0 }"; \
+RUSTFLAGS="${RUSTFLAGS// -Ccodegen-units=1 / }"; \
+RUSTFLAGS="${RUSTFLAGS# }"; \
+RUSTFLAGS="${RUSTFLAGS% }"; \
+export RUSTFLAGS
+
 %build
 cd %{srcname}
 %set_build_flags
+%adjust_rustflags
 tray/build.sh tray-build
 cd proton-gui
 cargo build --release --offline --locked
@@ -156,6 +169,8 @@ install -dm0755 %{buildroot}%{_sharedstatedir}/epic-games-fedora
 
 %check
 cd %{srcname}
+%set_build_flags
+%adjust_rustflags
 tests/proton-hook-test.sh
 tests/launch-test.sh
 tests/update-test.sh
