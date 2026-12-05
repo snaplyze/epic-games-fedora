@@ -129,13 +129,14 @@ jobs:
       release-seq: ${{ needs.plan.outputs.release-seq }}
 
   publish-release:
-    name: Attest RPM and publish release
+    name: Sign, attest, and publish release
     needs:
       - plan
       - build-package
     if: github.ref == 'refs/heads/main' && needs.plan.outputs.build == 'true'
+    environment: release
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       attestations: write
       contents: write
@@ -143,6 +144,11 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
     steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download RPMs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -150,16 +156,27 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      - name: Verify assets and create checksums
+      - name: Sign RPMs and create verified checksums
         env:
           RPM_EVR: ${{ needs.plan.outputs.rpm-evr }}
           FEDORA_VERSION: ${{ needs.build-package.outputs.fedora-version }}
+          FEDORA_IMAGE: ${{ needs.build-package.outputs.fedora-image }}
           FEDORA_VERSIONS: ${{ needs.build-package.outputs.fedora-versions }}
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
         shell: bash
         run: |
           set -euo pipefail
           [[ $FEDORA_VERSION =~ ^[1-9][0-9]*$ ]] || {
             echo "invalid latest Fedora version: '$FEDORA_VERSION'" >&2
+            exit 1
+          }
+          [[ $FEDORA_IMAGE =~ ^registry\.fedoraproject\.org/fedora@sha256:[0-9a-f]{64}$ ]] || {
+            echo "invalid Fedora digest image: '$FEDORA_IMAGE'" >&2
+            exit 1
+          }
+          [[ -n $RPM_GPG_PRIVATE_KEY && -n $RPM_GPG_PASSPHRASE ]] || {
+            echo "missing RPM_GPG_PRIVATE_KEY or RPM_GPG_PASSPHRASE in environment release" >&2
             exit 1
           }
           versions_raw=$(jq -er '
@@ -188,16 +205,100 @@ jobs:
             exit 1
           fi
 
-          for v in "${versions[@]}"; do
-            rpm_name="epic-games-launcher-$RPM_EVR.fc$v.x86_64.rpm"
-            (cd release-assets && sha256sum "$rpm_name" > "$RUNNER_TEMP/SHA256SUMS.fc$v")
-            mv "$RUNNER_TEMP/SHA256SUMS.fc$v" "release-assets/SHA256SUMS.fc$v"
-            (cd release-assets && sha256sum --check "SHA256SUMS.fc$v")
-          done
+          sign_tmp=$(mktemp -d)
+          chmod 700 "$sign_tmp"
+          trap 'rm -rf "$sign_tmp"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          umask 077
+          printf '%s\n' "$RPM_GPG_PRIVATE_KEY" > "$sign_tmp/signing-key.asc"
+          printf '%s\n' "$RPM_GPG_PASSPHRASE" > "$sign_tmp/passphrase"
+          chmod 600 "$sign_tmp/signing-key.asc" "$sign_tmp/passphrase"
 
-          # Переходный однострочный SHA256SUMS (последняя стабильная Fedora) для старых клиентов.
-          cp "release-assets/SHA256SUMS.fc$FEDORA_VERSION" "release-assets/SHA256SUMS"
-          (cd release-assets && sha256sum --check SHA256SUMS)
+          docker run --rm \
+            -v "$PWD/release-assets:/work/assets:rw" \
+            -v "$PWD/packaging/rpm/RPM-GPG-KEY-epic-games-fedora:/work/pub.asc:ro" \
+            -v "$sign_tmp:/work/secrets:ro" \
+            -e RPM_EVR \
+            -e FEDORA_VERSION \
+            -e VERSIONS_NEWLINE="$versions_raw" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            "$FEDORA_IMAGE" bash -euo pipefail -c '
+              export LC_ALL=C
+              dnf install -y --setopt=install_weak_deps=False rpm-sign gnupg2 gawk grep >/dev/null
+
+              gnupg_dir=$(mktemp -d)
+              rpmdb=$(mktemp -d)
+              trap "gpgconf --homedir \"$gnupg_dir\" --kill all 2>/dev/null || true; rm -rf \"$gnupg_dir\" \"$rpmdb\"" EXIT
+              trap "exit 130" INT
+              trap "exit 143" TERM
+              chmod 700 "$gnupg_dir"
+
+              gpg --homedir "$gnupg_dir" --batch --pinentry-mode loopback \
+                --passphrase-file /work/secrets/passphrase \
+                --import /work/secrets/signing-key.asc >/dev/null
+
+              # Проверяем без конвейеров от gpg (без риска SIGPIPE): в CI загружен ровно один
+              # ключ с офлайн-мастером (Field 15 == #), его primary fingerprint совпадает с pub.asc,
+              # а выбираемый подписной подключ активен (не истёк/не отозван, capability s, не #).
+              sec_colons=$(gpg --homedir "$gnupg_dir" --with-colons --list-secret-keys)
+              pub_colons=$(gpg --homedir "$gnupg_dir" --with-colons --show-keys /work/pub.asc)
+              awk -F: "\$1==\"sec\" {c++; if (\$15 != \"#\") bad=1} END {exit !(c==1 && !bad)}" <<< "$sec_colons"
+              sec_primary_fpr=$(awk -F: "\$1==\"sec\" {p=1; next} p && \$1==\"fpr\" {print \$10; exit}" <<< "$sec_colons")
+              pub_primary_fpr=$(awk -F: "\$1==\"pub\" {p=1; next} p && \$1==\"fpr\" {print \$10; exit}" <<< "$pub_colons")
+              [[ -n $sec_primary_fpr && $sec_primary_fpr == "$pub_primary_fpr" ]]
+              subkey_fpr=$(awk -F: "\$1==\"ssb\" {s=(\$2 != \"e\" && \$2 != \"r\" && \$12 ~ /s/ && \$15 != \"#\"); next} s && \$1==\"fpr\" {print \$10; exit} \$1!=\"fpr\" {s=0}" <<< "$sec_colons")
+              [[ $subkey_fpr =~ ^[0-9A-F]{40}$ ]]
+
+              # 1. Подписываем все RPM-пакеты и проверяем подпись изолированным rpmkeys.
+              rpmkeys --dbpath "$rpmdb" --import /work/pub.asc
+              mapfile -t versions <<< "$VERSIONS_NEWLINE"
+              for v in "${versions[@]}"; do
+                rpm_path="/work/assets/epic-games-launcher-$RPM_EVR.fc$v.x86_64.rpm"
+                rpmsign \
+                  --define "_openpgp_sign gpg" \
+                  --define "_gpg_path $gnupg_dir" \
+                  --define "_gpg_name ${subkey_fpr}!" \
+                  --define "_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback --passphrase-file /work/secrets/passphrase" \
+                  --addsign "$rpm_path"
+                if ! out=$(rpmkeys --dbpath "$rpmdb" --checksig "$rpm_path" 2>&1) || [[ $out != "$rpm_path: digests signatures OK" ]]; then
+                  echo "RPM OpenPGP verification failed: $out" >&2
+                  exit 1
+                fi
+                echo "$out"
+              done
+
+              # 2. Считаем SHA256SUMS уже по подписанным RPM и подписываем отсоединённо (*.asc).
+              awk "
+                /^-----BEGIN PGP PUBLIC KEY BLOCK-----/ { in_block=1; body=0; next }
+                /^-----END PGP PUBLIC KEY BLOCK-----/ { exit }
+                in_block && !body && /^\r?\$/ { body=1; next }
+                in_block && body { sub(/\r\$/, \"\"); if (/^=/) next; print }
+              " /work/pub.asc | base64 -d > "$gnupg_dir/pub.gpg"
+              test -s "$gnupg_dir/pub.gpg"
+
+              cd /work/assets
+              for v in "${versions[@]}"; do
+                rpm_name="epic-games-launcher-$RPM_EVR.fc$v.x86_64.rpm"
+                sha256sum "$rpm_name" > "SHA256SUMS.fc$v"
+                sha256sum --check "SHA256SUMS.fc$v"
+                gpg --homedir "$gnupg_dir" --batch --yes --pinentry-mode loopback \
+                  --passphrase-file /work/secrets/passphrase \
+                  --armor --detach-sign --local-user "${subkey_fpr}!" \
+                  --output "SHA256SUMS.fc$v.asc" "SHA256SUMS.fc$v"
+                gpgv --keyring "$gnupg_dir/pub.gpg" "SHA256SUMS.fc$v.asc" "SHA256SUMS.fc$v"
+              done
+
+              # Переходный однострочный SHA256SUMS + SHA256SUMS.asc (последняя стабильная Fedora).
+              cp "SHA256SUMS.fc$FEDORA_VERSION" SHA256SUMS
+              cp "SHA256SUMS.fc$FEDORA_VERSION.asc" SHA256SUMS.asc
+              sha256sum --check SHA256SUMS
+              gpgv --keyring "$gnupg_dir/pub.gpg" SHA256SUMS.asc SHA256SUMS
+
+              chown "$HOST_UID:$HOST_GID" /work/assets/*
+              chmod 0644 /work/assets/*
+            '
 
       - name: Attest release assets
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -205,6 +306,7 @@ jobs:
           subject-path: |
             release-assets/*.rpm
             release-assets/SHA256SUMS
+            release-assets/SHA256SUMS.asc
             release-assets/SHA256SUMS.fc*
 
       - name: Publish GitHub Release

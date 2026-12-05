@@ -143,7 +143,7 @@ removed, games run on Epic's Proton.
 ## Building
 
 You need Fedora (`x86_64`), `rpm-build`, `systemd-rpm-macros`, `squashfs-tools`,
-`binutils`, `cargo`, `rust`, `gcc`, `gawk`, `gtk3-devel`, `gtk4-devel`,
+`binutils`, `cargo`, `rust`, `gcc`, `gawk`, `gnupg2`, `gtk3-devel`, `gtk4-devel`,
 `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`,
 `desktop-file-utils`, `git`, `tar`, `xz`, `jq` and `curl` (plus `rpmlint` and
 `cpio` for `verify-package.sh`, and `shellcheck` for script linting).
@@ -175,9 +175,12 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`). Every 4
 hours (and immediately on pushes to `main` that modify `packaging/RELEASE`, or
 when triggered manually via `workflow_dispatch`) it checks the Epic version. If
 there is no release yet for the pair "Epic version + packaging revision", it
-builds the RPM, runs the tests, installs the package on a clean Fedora and
-publishes a release with `SHA256SUMS` and an attestation. Installed copies pick
-it up within an hour.
+builds and verifies RPMs for active stable Fedora releases (`N` and `N-1`),
+signs each RPM and `SHA256SUMS*` with the project OpenPGP release signing key
+(installed by the package at `/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora`),
+attaches GitHub Artifact Attestations, and publishes the release. Installed
+copies verify the OpenPGP signatures (`gpgv` + `rpmkeys`) and pick up updates
+within an hour.
 
 The packaging revision is stored in `packaging/RELEASE`. To release changes in
 this repository without a new Epic version, increase it.

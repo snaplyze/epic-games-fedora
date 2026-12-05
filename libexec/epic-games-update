@@ -3,8 +3,9 @@
 #
 # Запускается таймером epic-games-fedora-update.timer от root. Читает
 # SHA256SUMS.fc<VERSION_ID> (с откатом на SHA256SUMS для переходного периода)
-# последнего релиза, и если там RPM для текущей Fedora новее установленного,
-# скачивает его, сверяет SHA256 и метаданные пакета и ставит через dnf.
+# последнего релиза, проверяет OpenPGP-подпись *.asc (gpgv), и если там RPM для
+# текущей Fedora новее установленного, скачивает его, сверяет SHA256, проверяет
+# OpenPGP-подпись RPM (rpmkeys) и метаданные пакета, затем ставит через dnf.
 #
 # Использование:
 #   epic-games-update           проверить и установить обновление
@@ -21,6 +22,10 @@ package=epic-games-launcher
 arch=x86_64
 base_url="https://github.com/$repo/releases/latest/download"
 evr_pattern='^[0-9A-Za-z._+~^]+-[0-9A-Za-z._+~^]+$'
+gpg_key=/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
+if ((EUID != 0)) && [[ ${EPIC_GAMES_UPDATE_TEST_PATH:-} == 1 && -n ${EPIC_GAMES_UPDATE_GPG_KEY:-} ]]; then
+  gpg_key=$EPIC_GAMES_UPDATE_GPG_KEY
+fi
 
 mode=install
 case "${1:-}" in
@@ -31,6 +36,11 @@ esac
 
 if [[ $repo == @*@ ]]; then
   echo "epic-games-update: the update repository was not set when the package was built" >&2
+  exit 1
+fi
+
+if [[ ! -f $gpg_key || ! -r $gpg_key ]]; then
+  echo "epic-games-update: release signing public key not found: $gpg_key" >&2
   exit 1
 fi
 
@@ -51,6 +61,24 @@ fetch_sums() {
     --max-filesize 65536 \
     --output "$output" --write-out '%{http_code}' \
     "$url"
+}
+
+# Преобразует ASCII-armored публичный ключ в бинарный keyring для gpgv без запуска gpg.
+dearmor_pubkey() {
+  local src=$1 dst=$2
+  if ! awk '
+    /^-----BEGIN PGP PUBLIC KEY BLOCK-----/ { in_block=1; body=0; next }
+    /^-----END PGP PUBLIC KEY BLOCK-----/ { exit }
+    in_block && !body && /^\r?$/ { body=1; next }
+    in_block && body {
+      sub(/\r$/, "")
+      if (/^=/) next
+      print
+    }
+  ' "$src" | base64 -d >"$dst" || [[ ! -s $dst ]]; then
+    echo "epic-games-update: failed to decode release signing public key: $src" >&2
+    return 1
+  fi
 }
 
 if ! fedora_id=$(rpm --eval '%{?fedora}'); then
@@ -99,6 +127,8 @@ trap 'rm -rf "$work_dir"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+dearmor_pubkey "$gpg_key" "$work_dir/release-key.gpg"
+
 sums_name="SHA256SUMS.$dist_tag"
 sums_status=$(fetch_sums "$base_url/$sums_name" "$work_dir/SHA256SUMS")
 if [[ $sums_status == 404 ]]; then
@@ -116,6 +146,16 @@ case $sums_status in
     exit 1
     ;;
 esac
+
+sig_status=$(fetch_sums "$base_url/$sums_name.asc" "$work_dir/SHA256SUMS.asc")
+if [[ $sig_status != 200 ]]; then
+  echo "epic-games-update: $base_url/$sums_name.asc returned HTTP $sig_status (refusing unsigned release)" >&2
+  exit 1
+fi
+if ! gpgv --keyring "$work_dir/release-key.gpg" "$work_dir/SHA256SUMS.asc" "$work_dir/SHA256SUMS" >/dev/null 2>&1; then
+  echo "epic-games-update: OpenPGP signature verification failed for $sums_name" >&2
+  exit 1
+fi
 
 mapfile -t rpm_lines < <(
   awk -v prefix="$package-" -v suffix=".$dist_tag.$arch.rpm" '
@@ -161,9 +201,16 @@ fi
 echo "Downloading $rpm_file."
 fetch "$base_url/$rpm_file" 1800 "$work_dir/$rpm_file"
 (cd "$work_dir" && printf '%s  %s\n' "$rpm_sha256" "$rpm_file" | sha256sum --check --quiet)
-rpm --checksig --nosignature "$work_dir/$rpm_file" >/dev/null
 
-pkg_meta=$(rpm -qp --qf '%{NAME}|%{ARCH}|%{EPOCHNUM}|%{VERSION}-%{RELEASE}\n' "$work_dir/$rpm_file")
+mkdir -p "$work_dir/rpmdb"
+rpmkeys --dbpath "$work_dir/rpmdb" --import "$gpg_key"
+if ! checksig_out=$(rpmkeys --dbpath "$work_dir/rpmdb" --checksig "$work_dir/$rpm_file" 2>&1) ||
+  [[ $checksig_out != "$work_dir/$rpm_file: digests signatures OK" ]]; then
+  echo "epic-games-update: RPM OpenPGP signature verification failed for $rpm_file ($checksig_out)" >&2
+  exit 1
+fi
+
+pkg_meta=$(rpm -qp --dbpath "$work_dir/rpmdb" --qf '%{NAME}|%{ARCH}|%{EPOCHNUM}|%{VERSION}-%{RELEASE}\n' "$work_dir/$rpm_file")
 IFS='|' read -r pkg_name pkg_arch pkg_epoch pkg_vr pkg_extra <<<"$pkg_meta"
 if [[ -n ${pkg_extra:-} || $pkg_name != "$package" || $pkg_arch != "$arch" || $pkg_vr != "$latest_evr" || ! $pkg_epoch =~ ^[0-9]+$ || $pkg_meta != "${package}|${arch}|${pkg_epoch}|${latest_evr}" ]]; then
   echo "epic-games-update: unexpected package metadata in $rpm_file ($pkg_meta)" >&2
@@ -176,6 +223,8 @@ if ((full_cmp <= 0)); then
 fi
 
 # Сбрасываем UMask=0077 юнита перед dnf5, чтобы /usr/lib/sysimage/libdnf5/*.toml
-# сохраняли права 0644 для не-root запросов dnf (libdnf5 #1908).
-(umask 0022 && dnf upgrade --assumeyes "$work_dir/$rpm_file")
+# сохраняли права 0644 для не-root запросов dnf (libdnf5 #1908). Локальный RPM уже
+# проверен выше (gpgv + sha256sum + изолированный rpmkeys --checksig); отключаем только
+# localpkg_gpgcheck, сохраняя gpgcheck/pkg_gpgcheck для зависимостей из репозиториев.
+(umask 0022 && dnf upgrade --assumeyes --setopt=localpkg_gpgcheck=False "$work_dir/$rpm_file")
 echo "Installed update $installed_evr -> $latest_evr."
