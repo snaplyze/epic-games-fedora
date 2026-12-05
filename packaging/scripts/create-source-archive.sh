@@ -55,7 +55,7 @@ mkdir -p "$stage/$name" "$out_dir"
   cargo vendor --locked --versioned-dirs vendor >.cargo/config.toml
 )
 
-tar --create --xz --file="$out_dir/$name.tar.xz" \
+XZ_OPT="${XZ_OPT:--T0}" tar --create --xz --file="$out_dir/$name.tar.xz" \
   --mode='u+rwX,go+rX,go-w' \
   --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' \
   --directory="$stage" "$name"
