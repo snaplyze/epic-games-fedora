@@ -7,13 +7,65 @@
 hook=${EPIC_GAMES_PROTON_HOOK:-/usr/libexec/epic-games-fedora/epic-games-proton-hook}
 launcher=${EPIC_GAMES_LAUNCHER_BIN:-/usr/bin/EpicGamesLauncher}
 tray_dir=/usr/lib64/epic-games-fedora/tray
+runtime_root=$HOME/.local/share/com.epicgames.eglv2/compat/runtime
 
 if command -v systemctl >/dev/null 2>&1 &&
   systemctl --user is-enabled -q epic-games-fedora-proton-hook.path >/dev/null 2>&1; then
   systemctl --user start epic-games-fedora-proton-hook.path >/dev/null 2>&1 || true
 fi
 
-"$hook" apply >/dev/null || true
+# Быстрая предпроверка без форка bash: запускаем epic-games-proton-hook apply
+# только если есть готовый runtime без актуальной заглушки или с оборванным состоянием.
+needs_hook_apply() {
+  [ -d "$runtime_root" ] && [ ! -L "$runtime_root" ] || return 1
+  [ ! -L "$hook" ] || return 0
+  case $hook in
+    /*) expected_router_line="router='${hook%/*}/epic-games-proton-router'" ;;
+    *) return 0 ;;
+  esac
+  for dir in "$runtime_root"/*/; do
+    [ -d "$dir" ] || continue
+    dir=${dir%/}
+    [ ! -L "$dir" ] || continue
+    [ -f "$dir/version" ] && [ ! -L "$dir/version" ] || continue
+    if [ -f "$dir/proton" ] && [ ! -L "$dir/proton" ] && [ -x "$dir/proton" ]; then
+      [ -f "$dir/proton.epic" ] && [ ! -L "$dir/proton.epic" ] &&
+        [ -r "$dir/proton.epic" ] && [ -x "$dir/proton.epic" ] || return 0
+      {
+        IFS= read -r l1 &&
+        IFS= read -r l2 &&
+        IFS= read -r _l3 &&
+        IFS= read -r l4 &&
+        IFS= read -r l5 &&
+        IFS= read -r l6 &&
+        IFS= read -r l7 &&
+        IFS= read -r l8 &&
+        ! IFS= read -r _l9
+      } 2>/dev/null <"$dir/proton" || return 0
+      # shellcheck disable=SC2016 # сверяем буквальный текст строк заглушки
+      [ "$l1" = "#!/bin/sh" ] &&
+      [ "$l2" = "# epic-games-fedora proton stub" ] &&
+      [ "$l4" = "$expected_router_line" ] &&
+      [ "$l5" = 'if [ -x "$router" ]; then' ] &&
+      [ "$l6" = '  exec "$router" "$0" "$@"' ] &&
+      [ "$l7" = "fi" ] &&
+      [ "$l8" = 'exec "$(dirname -- "$0")/proton.epic" "$@"' ] || return 0
+      {
+        IFS= read -r _e1 &&
+        IFS= read -r e2
+      } 2>/dev/null <"$dir/proton.epic" || e2=""
+      [ "$e2" != "# epic-games-fedora proton stub" ] || return 0
+    elif [ ! -e "$dir/proton" ] && [ ! -L "$dir/proton" ] &&
+      [ -f "$dir/proton.epic" ] && [ ! -L "$dir/proton.epic" ] && [ -x "$dir/proton.epic" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if needs_hook_apply; then
+  "$hook" apply >/dev/null || true
+fi
 
 # Подменная библиотека трея добавляет в меню трея Epic пункт «Выбрать Proton для игр»
 # (см. tray/epic-games-tray.c). В этом каталоге больше ничего нет.

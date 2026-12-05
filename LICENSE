@@ -20,7 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-This license covers the epic-games-fedora scripts, packaging and the
-epic-games-proton application. Epic Games Launcher and the EOS SDK included in
-the built RPM are proprietary software of Epic Games, Inc. and are not covered
-by this license.
+This license covers the epic-games-fedora scripts, packaging, the tray
+library shim (tray/epic-games-tray.c), and the epic-games-proton application.
+Epic Games Launcher and the EOS SDK included in the built RPM are proprietary
+software of Epic Games, Inc. and are not covered by this license.

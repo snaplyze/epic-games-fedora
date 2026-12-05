@@ -427,6 +427,18 @@ jobs:
             fi
           done
 
+          list_out=$(/usr/bin/epic-games-proton --list)
+          printf '%s\n' "$list_out"
+          grep -qxF 'Proton selection: Epic has not downloaded Proton yet' <<<"$list_out"
+          grep -qxF 'Default: epic' <<<"$list_out"
+          grep -qxF 'Proton builds found:' <<<"$list_out"
+          grep -qxF 'Games:' <<<"$list_out"
+
+          # Устанавливаем systemd только после чистых проверок dnf/rpm/ldd/--list,
+          # чтобы systemd_ordering не маскировал отсутствующие Requires пакета.
+          if ! command -v systemd-analyze >/dev/null 2>&1; then
+            dnf install -y --setopt=install_weak_deps=False systemd
+          fi
           systemd-analyze verify --man=no \
             /usr/lib/systemd/system/epic-games-fedora-update.service \
             /usr/lib/systemd/system/epic-games-fedora-update.timer
@@ -435,12 +447,5 @@ jobs:
             /usr/lib/systemd/user/epic-games-fedora-proton-hook.path \
             /usr/lib/systemd/user/epic-games-fedora-proton-hook.service
           rm -rf "$rt_dir"
-
-          list_out=$(/usr/bin/epic-games-proton --list)
-          printf '%s\n' "$list_out"
-          grep -qxF 'Proton selection: Epic has not downloaded Proton yet' <<<"$list_out"
-          grep -qxF 'Default: epic' <<<"$list_out"
-          grep -qxF 'Proton builds found:' <<<"$list_out"
-          grep -qxF 'Games:' <<<"$list_out"
 
           dnf remove -y epic-games-launcher

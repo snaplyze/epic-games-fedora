@@ -18,7 +18,7 @@ read -ra gtk_cflags <<<"$(pkg-config --cflags gtk+-3.0)"
 read -ra gtk_libs <<<"$(pkg-config --libs gtk+-3.0)"
 "${CC:-gcc}" "${cflags[@]}" -fPIC -shared -Wall -Wextra "${gtk_cflags[@]}" "$src" \
   -o "$target" -Wl,-soname,libepic-games-fedora-tray.so -Wl,--no-as-needed "$real" \
-  "${ldflags[@]}" "${gtk_libs[@]}"
+  -Wl,--as-needed "${ldflags[@]}" "${gtk_libs[@]}"
 # Зависимость на настоящую библиотеку по абсолютному пути: по имени dlopen
 # нашёл бы эту же подменную библиотеку.
 patchelf --replace-needed libayatana-appindicator3.so.1 "$real" "$target"

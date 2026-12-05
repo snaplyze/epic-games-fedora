@@ -30,16 +30,22 @@ set -euo pipefail
 out=""
 write_out=""
 url=""
+max_filesize=""
 while (($#)); do
   case $1 in
     --output) out=$2; shift 2 ;;
     --write-out) write_out=$2; shift 2 ;;
+    --max-filesize) max_filesize=$2; shift 2 ;;
     --proto | --proto-redir | --retry | --connect-timeout | --max-time) shift 2 ;;
     --fail | --silent | --show-error | --location) shift ;;
     *) url=$1; shift ;;
   esac
 done
 if [[ $url == */SHA256SUMS.fc* ]]; then
+  if [[ $max_filesize != 65536 ]]; then
+    echo "expected --max-filesize 65536 for $url, got '$max_filesize'" >&2
+    exit 98
+  fi
   if [[ ${FAKE_FC_CURL_RC:-0} != 0 ]]; then
     exit "$FAKE_FC_CURL_RC"
   fi
@@ -58,6 +64,10 @@ if [[ $url == */SHA256SUMS.fc* ]]; then
   exit 0
 fi
 if [[ $url == */SHA256SUMS ]]; then
+  if [[ $max_filesize != 65536 ]]; then
+    echo "expected --max-filesize 65536 for $url, got '$max_filesize'" >&2
+    exit 98
+  fi
   if [[ -n ${FAKE_SUMS_FILE:-} && -f $FAKE_SUMS_FILE ]]; then
     cp "$FAKE_SUMS_FILE" "$out"
   else
@@ -67,6 +77,10 @@ if [[ $url == */SHA256SUMS ]]; then
     printf '%s' "${FAKE_HTTP_STATUS:-200}"
   fi
   exit 0
+fi
+if [[ $max_filesize != 524288000 ]]; then
+  echo "expected --max-filesize 524288000 for $url, got '$max_filesize'" >&2
+  exit 98
 fi
 if [[ ${FAKE_DOWNLOAD_FAIL:-0} == 1 ]]; then
   exit 22
@@ -125,6 +139,7 @@ run_upd() {
   rm -f "$dnf_log"
   set +e
   upd_out=$(PATH="$fake_bin:$PATH" \
+    EPIC_GAMES_UPDATE_TEST_PATH=1 \
     FAKE_DNF_LOG="$dnf_log" \
     FAKE_RPM_PAYLOAD="$rpm_payload" \
     "$@" "$target" 2>&1)
@@ -138,6 +153,7 @@ run_upd_args() {
   rm -f "$dnf_log"
   set +e
   upd_out=$(PATH="$fake_bin:$PATH" \
+    EPIC_GAMES_UPDATE_TEST_PATH=1 \
     FAKE_DNF_LOG="$dnf_log" \
     FAKE_RPM_PAYLOAD="$rpm_payload" \
     "$@" "$target" "$arg" 2>&1)
@@ -352,5 +368,26 @@ check "ошибка rpm --eval %{?fedora} отклоняется (rc=1)" "1" "$u
 check "сообщение при сбое rpm --eval указывает на failed to determine" "yes" \
   "$(grep -q 'failed to determine Fedora version' <<<"$upd_out" && echo yes || echo no)"
 check "при сбое rpm --eval %{?fedora} dnf не вызывается" "no" "$(dnf_called)"
+
+# 16. Защита PATH: без EPIC_GAMES_UPDATE_TEST_PATH поддельный rpm в PATH игнорируется.
+poison_bin="$work/poison-bin"
+poison_log="$work/poison.log"
+mkdir -p "$poison_bin"
+cat >"$poison_bin/rpm" <<'EOF'
+#!/usr/bin/env bash
+printf 'POISON:%s\n' "$*" >>"$POISON_LOG"
+exit 77
+EOF
+chmod 0755 "$poison_bin/rpm"
+rm -f "$poison_log"
+set +e
+env -u EPIC_GAMES_UPDATE_TEST_PATH PATH="$poison_bin:$PATH" POISON_LOG="$poison_log" \
+  "$script" --check >/dev/null 2>&1
+poison_rc=$?
+set -e
+check "поддельный rpm в PATH не вызывается без EPIC_GAMES_UPDATE_TEST_PATH" "no" \
+  "$([[ -s $poison_log ]] && echo yes || echo no)"
+check "код выхода не равен 77 от поддельного rpm" "yes" \
+  "$([[ $poison_rc != 77 ]] && echo yes || echo no)"
 
 finish_checks

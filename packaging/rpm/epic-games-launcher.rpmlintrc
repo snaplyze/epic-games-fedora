@@ -7,7 +7,7 @@ addFilter(r"crypto-policy-non-compliance-openssl /usr/bin/EpicGamesLauncher")
 addFilter(r"no-manual-page-for-binary EpicGamesLauncher")
 # Лицензия Epic не входит в список SPDX.
 addFilter(r"invalid-license LicenseRef-Proprietary")
-# epic-games-proton: графическое приложение, запускается из меню.
+# epic-games-proton: графическое приложение (NoDisplay=true), открывается из трея, действия ярлыка или уведомления.
 addFilter(r"no-manual-page-for-binary epic-games-proton")
 # Подменная библиотека трея зависит от настоящей по абсолютному пути, такую
 # зависимость rpm сам не выводит: пакет указан явно.
