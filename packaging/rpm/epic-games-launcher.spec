@@ -33,6 +33,9 @@ Source1:        %{srcname}.tar.xz
 ExclusiveArch:  x86_64
 
 BuildRequires:  /usr/bin/flock
+BuildRequires:  /usr/bin/gpg
+BuildRequires:  /usr/bin/gpgv
+BuildRequires:  /usr/bin/rpmkeys
 BuildRequires:  binutils
 BuildRequires:  cargo
 BuildRequires:  desktop-file-utils
@@ -57,6 +60,8 @@ Requires:       libayatana-appindicator-gtk3%{?_isa}
 # epic-games-update и скрипты Proton
 Requires:       /usr/bin/dnf
 Requires:       /usr/bin/flock
+Requires:       /usr/bin/gpgv
+Requires:       /usr/bin/rpmkeys
 Requires:       /usr/bin/setsid
 Requires:       coreutils
 Requires:       curl
@@ -168,6 +173,8 @@ desktop-file-install --dir=%{buildroot}%{_datadir}/applications \
   data/applications/%{appname}.desktop \
   data/applications/io.github.snaplyze.EpicGamesProton.desktop
 
+install -Dpm0644 packaging/rpm/RPM-GPG-KEY-epic-games-fedora \
+  %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
 install -dm0755 %{buildroot}%{_sharedstatedir}/epic-games-fedora
 
 %check
@@ -226,6 +233,7 @@ fi
 %{_datadir}/applications/%{appname}.desktop
 %{_datadir}/applications/io.github.snaplyze.EpicGamesProton.desktop
 %{_datadir}/icons/hicolor/*/apps/EpicGamesLauncher.png
+%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
 %dir %{_sharedstatedir}/epic-games-fedora
 %ghost %attr(0644,root,root) %{_sharedstatedir}/epic-games-fedora/presets-applied
 

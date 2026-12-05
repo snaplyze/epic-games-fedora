@@ -28,6 +28,9 @@ on:
       fedora-version:
         description: Latest stable Fedora release used for transition SHA256SUMS
         value: ${{ jobs.fedora-release.outputs.latest-version }}
+      fedora-image:
+        description: Immutable digest of the latest stable Fedora image
+        value: ${{ jobs.fedora-release.outputs.latest-image }}
       fedora-versions:
         description: JSON array of supported stable Fedora releases built
         value: ${{ jobs.fedora-release.outputs.versions }}
@@ -59,6 +62,7 @@ jobs:
       - name: Classify changed files
         id: changes
         env:
+          WORKFLOW_NAME: ${{ github.workflow }}
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -68,7 +72,9 @@ jobs:
         run: |
           set -euo pipefail
           build_rpm=true
-          if [[ $EVENT_NAME == pull_request || $EVENT_NAME == push ]]; then
+          # В workflow_call github.event_name наследует событие вызывающего workflow (например push
+          # из Release при изменении packaging/RELEASE), поэтому фильтрацию применяем строго к Package.
+          if [[ $WORKFLOW_NAME == Package && ($EVENT_NAME == pull_request || $EVENT_NAME == push) ]]; then
             diff_file=$(mktemp)
             trap 'rm -f "$diff_file"' EXIT
             diff_ok=true
@@ -128,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends desktop-file-utils gawk rpm
+          sudo apt-get install -y --no-install-recommends desktop-file-utils gawk gnupg rpm
 
       - name: Run fast shell tests and desktop validation
         shell: bash
@@ -147,6 +153,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       latest-version: ${{ steps.release.outputs.latest-version }}
+      latest-image: ${{ steps.release.outputs.latest-image }}
       versions: ${{ steps.release.outputs.versions }}
       matrix: ${{ steps.release.outputs.matrix }}
     steps:
@@ -217,8 +224,10 @@ jobs:
               '$arr + [$v]')
           done
 
+          latest_image=$(jq -er '.[0].image' <<< "$matrix_json")
           {
             printf 'latest-version=%s\n' "${fedora_versions[0]}"
+            printf 'latest-image=%s\n' "$latest_image"
             printf 'versions=%s\n' "$versions_json"
             printf 'matrix=%s\n' "$matrix_json"
           } >> "$GITHUB_OUTPUT"
@@ -267,6 +276,7 @@ jobs:
             gawk \
             gcc \
             git \
+            gnupg2 \
             gtk3-devel \
             gtk4-devel \
             jq \
@@ -449,3 +459,42 @@ jobs:
           rm -rf "$rt_dir"
 
           dnf remove -y epic-games-launcher
+
+  gate:
+    name: Package gate
+    needs:
+      - lint
+      - fedora-release
+      - rpm
+      - install-test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate required checks
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          BUILD_RPM: ${{ needs.lint.outputs.build-rpm }}
+          FEDORA_RESULT: ${{ needs.fedora-release.result }}
+          RPM_RESULT: ${{ needs.rpm.result }}
+          INSTALL_RESULT: ${{ needs.install-test.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'lint=%s build-rpm=%s fedora-release=%s rpm=%s install-test=%s\n' \
+            "$LINT_RESULT" "$BUILD_RPM" "$FEDORA_RESULT" "$RPM_RESULT" "$INSTALL_RESULT"
+          if [[ $LINT_RESULT != success ]]; then
+            echo "Lint and fast checks did not succeed ($LINT_RESULT)" >&2
+            exit 1
+          fi
+          if [[ $BUILD_RPM == true ]]; then
+            for job_state in "fedora-release:$FEDORA_RESULT" "rpm:$RPM_RESULT" "install-test:$INSTALL_RESULT"; do
+              if [[ ${job_state#*:} != success ]]; then
+                echo "Required job ${job_state%%:*} did not succeed (${job_state#*:})" >&2
+                exit 1
+              fi
+            done
+          elif [[ $BUILD_RPM != false ]]; then
+            echo "Unexpected build-rpm output: '$BUILD_RPM'" >&2
+            exit 1
+          fi

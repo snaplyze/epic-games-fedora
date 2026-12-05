@@ -33,7 +33,8 @@ for path in \
   /usr/lib/systemd/user-preset/80-epic-games-fedora.preset \
   /usr/share/applications/epic-games-launcher.desktop \
   /usr/share/applications/io.github.snaplyze.EpicGamesProton.desktop \
-  /usr/share/icons/hicolor/128x128/apps/EpicGamesLauncher.png; do
+  /usr/share/icons/hicolor/128x128/apps/EpicGamesLauncher.png \
+  /etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora; do
   grep -qxF "$path" <<<"$files" || fail "нет файла $path"
 done
 
@@ -45,6 +46,9 @@ for dep in \
   'libayatana-appindicator-gtk3(x86-64)' \
   '/usr/bin/dnf' \
   '/usr/bin/flock' \
+  '/usr/bin/gpgv' \
+  '/usr/bin/rpmkeys' \
+  '/usr/bin/setsid' \
   '/usr/bin/notify-send' \
   curl; do
   grep -qxF "$dep" <<<"$requires" || fail "нет зависимости $dep"
@@ -65,8 +69,14 @@ rpm2cpio "$rpm_file" >"$work/payload.cpio"
   ./usr/libexec/epic-games-fedora/epic-games-update \
   ./usr/lib/systemd/system/epic-games-fedora-update.service \
   ./usr/lib/systemd/system/epic-games-fedora-update.timer \
-  ./usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1)
+  ./usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1 \
+  ./etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora)
 rm -f "$work/payload.cpio"
+
+if [[ ! -f $work/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora ]] ||
+  ! cmp -s "$work/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora" "$repo_root/packaging/rpm/RPM-GPG-KEY-epic-games-fedora"; then
+  fail "публичный GPG-ключ в RPM не совпадает с packaging/rpm/RPM-GPG-KEY-epic-games-fedora"
+fi
 
 for text_file in \
   "$work/usr/libexec/epic-games-fedora/epic-games-update" \

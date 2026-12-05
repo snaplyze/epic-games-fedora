@@ -12,3 +12,5 @@ addFilter(r"no-manual-page-for-binary epic-games-proton")
 # Подменная библиотека трея зависит от настоящей по абсолютному пути, такую
 # зависимость rpm сам не выводит: пакет указан явно.
 addFilter(r"explicit-lib-dependency libayatana-appindicator-gtk3")
+# Публичный ключ подписи релизов должен обновляться при ротации (не %config(noreplace)).
+addFilter(r"non-conffile-in-etc /etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora")
