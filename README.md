@@ -1,5 +1,7 @@
 <div align="center">
 
+**English** · [Русский](README.ru.md)
+
 # Epic Games Launcher for Fedora
 
 **Unofficial OpenPGP-signed RPM package and DNF repository for Fedora Linux (`x86_64`)**

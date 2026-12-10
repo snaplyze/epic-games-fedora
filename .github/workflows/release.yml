@@ -230,6 +230,7 @@ jobs:
             -v "$PWD/release-assets:/work/assets:rw" \
             -v "$PWD/pages-site:/work/pages-site:rw" \
             -v "$PWD/packaging/scripts/build-dnf-repo.sh:/work/build-dnf-repo.sh:ro" \
+            -v "$PWD/site:/work/site:ro" \
             -v "$PWD/packaging/rpm/RPM-GPG-KEY-epic-games-fedora:/work/pub.asc:ro" \
             -v "$sign_tmp:/work/secrets:ro" \
             -e GH_REPO \
@@ -326,7 +327,8 @@ jobs:
                 --pubkey /work/pub.asc \
                 --gnupg-home "$gnupg_dir" \
                 --subkey-fpr "$subkey_fpr" \
-                --passphrase-file /work/secrets/passphrase
+                --passphrase-file /work/secrets/passphrase \
+                --site-dir /work/site
 
               chown -R "$HOST_UID:$HOST_GID" /work/assets /work/pages-site
               chmod 0644 /work/assets/*
@@ -478,6 +480,11 @@ jobs:
             exit 1
           fi
 
+          for site_asset in styles.css app.js assets/favicon.svg assets/proton-selection.png; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 3 --connect-timeout 15 --max-time 30 \
+              "$base/$site_asset" -o /dev/null
+          done
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             --retry 3 --connect-timeout 15 --max-time 30 \
             "$base/epic-games-fedora.repo" -o "$tmp/epic-games-fedora.repo"
