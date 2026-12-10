@@ -104,7 +104,9 @@ if [[ -n $(find appdir \( -type l -o \( ! -type f ! -type d \) -o -perm /6000 -o
   echo "В распакованном AppImage обнаружены симлинки, спецфайлы или небезопасные права" >&2
   exit 1
 fi
-if ! grep -aqF "EpicGamesLauncher/%{epic_version}+g%{epic_gitrev}" appdir/usr/bin/EpicGamesLauncher; then
+# В EGLv2 >= 0.132.0 User-Agent `EpicGamesLauncher/<ver>` собирается в рантайме,
+# а в .rodata бинарника лежит строка `<ver>+g<gitrev>`.
+if ! LC_ALL=C grep -aqF -- "%{epic_version}+g%{epic_gitrev}" appdir/usr/bin/EpicGamesLauncher; then
   echo "Версия в AppImage не совпадает с %{epic_version}+g%{epic_gitrev}" >&2
   exit 1
 fi
