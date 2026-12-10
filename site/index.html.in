@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Epic Games Launcher for Fedora — Signed DNF Repository</title>
+  <meta name="description" content="Unofficial OpenPGP-signed RPM package and DNF repository for Epic Games Launcher on Fedora Linux (x86_64) with per-game Proton selection and automatic updates.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <script>
+    (function () {
+      var r = document.documentElement;
+      r.classList.add('js');
+      try {
+        var t = localStorage.getItem('egf-theme');
+        if (t === 'light' || t === 'dark') {
+          r.setAttribute('data-theme', t);
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body
+  data-release-tag="@RELEASE_TAG@"
+  data-epic-version="@EPIC_VERSION@"
+  data-fedora-list="@FEDORA_LIST@"
+  data-pages-url="@PAGES_URL@"
+  data-repo="@REPO@">
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to main content</a>
+  <div class="sr-only" role="status" aria-live="polite" id="live-status"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="@PAGES_URL@/">
+        <img class="brand-mark" src="assets/favicon.svg" width="32" height="32" alt="">
+        <span class="brand-name">epic-games-fedora</span>
+      </a>
+
+      <div class="topbar-actions">
+        <a class="release-pill" href="https://github.com/@REPO@/releases/tag/@RELEASE_TAG@">
+          <span class="release-dot" aria-hidden="true"></span>
+          <span>@RELEASE_TAG@</span>
+        </a>
+
+        <div class="control-group js-only" role="group" aria-label="Language" data-i18n-aria="langGroup">
+          <button type="button" class="control-btn" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="control-btn" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
+
+        <button type="button" class="topbar-link js-only" id="theme-toggle">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 3v18"/>
+            <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/>
+          </svg>
+          <span class="sr-only" data-i18n="themePrefix">Theme: </span>
+          <span id="theme-label" data-i18n="themeSystem">Auto</span>
+        </button>
+
+        <a class="topbar-link" href="https://github.com/@REPO@">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+            <path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.09.68-.22.68-.49 0-.24-.01-1.05-.01-1.9-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.85.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.72 0 0 .84-.28 2.75 1.05A9.35 9.35 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.46.1 2.72.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker" data-i18n="heroKicker">OpenPGP-signed DNF repository for Fedora Linux</p>
+          <h1 class="hero-title" id="hero-title" data-i18n="heroTitle">Epic Games Launcher for Fedora</h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            Unofficial RPM package built from Epic's official AppImage: native system WebKitGTK 4.1 &amp; Wayland runtime, per-game Proton chooser in GTK 4, and verified automatic updates.
+          </p>
+
+          <dl class="facts-strip">
+            <div class="fact-item">
+              <dt class="fact-label" data-i18n="factFedoraLabel">Supported Fedora</dt>
+              <dd class="fact-value">Fedora @FEDORA_LIST@ · x86_64</dd>
+            </div>
+            <div class="fact-item">
+              <dt class="fact-label" data-i18n="factEpicLabel">Upstream Launcher</dt>
+              <dd class="fact-value">v@EPIC_VERSION@</dd>
+            </div>
+            <div class="fact-item">
+              <dt class="fact-label" data-i18n="factTrustLabel">Verification</dt>
+              <dd class="fact-value" data-i18n="factTrustValue">Ed25519 OpenPGP + SLSA</dd>
+            </div>
+          </dl>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#proton" data-i18n="ctaProton">Explore Proton chooser</a>
+            <a class="btn btn-secondary" href="#security" data-i18n="ctaVerify">Verify signatures</a>
+          </div>
+        </div>
+
+        <div class="terminal-card" id="install">
+          <div class="terminal-head">
+            <div class="tab-list js-only-flex" role="tablist" aria-label="Installation method" data-i18n-aria="installTabsAria">
+              <button
+                type="button"
+                class="tab-btn"
+                role="tab"
+                id="tab-dnf"
+                aria-selected="true"
+                aria-controls="panel-dnf">
+                <span data-i18n="tabDnf">DNF Repository</span>
+                <span class="tab-badge" data-i18n="recommended">Recommended</span>
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                role="tab"
+                id="tab-rpm"
+                aria-selected="false"
+                aria-controls="panel-rpm"
+                tabindex="-1"
+                data-i18n="tabRpm">Manual RPM</button>
+            </div>
+            <span class="terminal-meta">dnf5 · Fedora @FEDORA_LIST@</span>
+          </div>
+
+          <div class="tab-panel is-active" id="panel-dnf" role="tabpanel" aria-labelledby="tab-dnf">
+            <p class="no-js-panel-title" data-i18n="tabDnfFull">Install via DNF Repository (Recommended)</p>
+            <div class="code-block">
+              <div class="code-block-bar">
+                <span class="code-lang">bash</span>
+                <button type="button" class="copy-btn js-only" data-copy-target="cmd-dnf">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  <span data-i18n="copy">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre" tabindex="0"><code id="cmd-dnf">sudo dnf config-manager addrepo \
+  --from-repofile=@PAGES_URL@/epic-games-fedora.repo
+sudo dnf install epic-games-launcher</code></pre>
+            </div>
+
+            <p class="terminal-note" data-i18n="dnfKeyNote">
+              On first install, dnf prompts to import the Ed25519 repository signing key (gpgcheck=1, repo_gpgcheck=1):
+            </p>
+            <div class="terminal-fpr">
+              <code id="cmd-fpr">@FINGERPRINT@</code>
+              <button type="button" class="copy-btn js-only" data-copy-target="cmd-fpr">
+                <span data-i18n="copyKey">Copy fingerprint</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="panel-rpm" role="tabpanel" aria-labelledby="tab-rpm">
+            <p class="no-js-panel-title" data-i18n="tabRpmFull">Alternative: Install RPM manually</p>
+            <ul class="rpm-links">
+@FEDORA_RPM_LINKS@
+            </ul>
+            <div class="code-block">
+              <div class="code-block-bar">
+                <span class="code-lang">bash</span>
+                <button type="button" class="copy-btn js-only" data-copy-target="cmd-rpm">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  <span data-i18n="copy">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre" tabindex="0"><code id="cmd-rpm">sudo rpmkeys --import @PAGES_URL@/RPM-GPG-KEY-epic-games-fedora
+sudo dnf install \
+  ./epic-games-launcher-@RPM_EVR@.fc$(rpm --eval '%{?fedora}').x86_64.rpm</code></pre>
+            </div>
+            <p class="terminal-note" data-i18n="rpmNote">
+              Packages installed manually still receive automatic verified updates via the hourly systemd timer.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="proton" aria-labelledby="proton-title">
+      <div class="container showcase-grid">
+        <figure class="window-frame">
+          <div class="window-media">
+            <img
+              src="assets/proton-selection.png"
+              width="680"
+              height="620"
+              loading="lazy"
+              decoding="async"
+              alt="Epic Games: Proton selection GTK 4 / libadwaita window showing active status, default Proton selector, per-game override, and ProtonPlus integration"
+              data-i18n-alt="screenshotAlt">
+          </div>
+          <figcaption class="window-caption" data-i18n="screenshotCaption">
+            epic-games-proton — native GTK 4 / libadwaita utility bundled with the package (localized in English and Russian).
+          </figcaption>
+        </figure>
+
+        <div class="showcase-body">
+          <h2 class="section-title" id="proton-title" data-i18n="protonTitle">Per-game Proton selection, built for GNOME &amp; KDE</h2>
+          <p class="section-desc" data-i18n="protonDesc">
+            Set one default Proton for your library or override specific games without touching Epic's files. Open the chooser in three ways:
+          </p>
+
+          <ol class="entry-list">
+            <li class="entry-item">
+              <span class="entry-num" aria-hidden="true">01</span>
+              <div>
+                <h3 class="entry-title" data-i18n="entry1Title">Tray menu</h3>
+                <p class="entry-desc" data-i18n="entry1Desc">Click "Choose Proton for games" directly in the Epic Games Launcher tray icon.</p>
+              </div>
+            </li>
+            <li class="entry-item">
+              <span class="entry-num" aria-hidden="true">02</span>
+              <div>
+                <h3 class="entry-title" data-i18n="entry2Title">Application menu action</h3>
+                <p class="entry-desc" data-i18n="entry2Desc">Right-click Epic Games Launcher in your desktop menu and pick "Choose Proton" — zero duplicate icons.</p>
+              </div>
+            </li>
+            <li class="entry-item">
+              <span class="entry-num" aria-hidden="true">03</span>
+              <div>
+                <h3 class="entry-title" data-i18n="entry3Title">First-launch notification</h3>
+                <p class="entry-desc" data-i18n="entry3Desc">Get a one-time desktop notification when launching a new Windows game, with a direct shortcut to pick Proton.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="proton-sources" data-i18n-html="protonSources">
+            <strong>Detected builds:</strong> Epic's GE-Proton, DW-Proton, Proton-CachyOS, native &amp; Flatpak Steam Proton, and <code>compatibilitytools.d</code> (install newer builds easily via <a href="https://flathub.org/apps/com.vysp3r.ProtonPlus">ProtonPlus</a>). Passes <code>UMU_ID</code> + <code>STORE=egs</code> for automatic protonfixes, and safely falls back to <code>proton.epic</code> if a custom Proton is removed.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" id="features-title" data-i18n="featuresTitle">Engineered for Fedora Linux</h2>
+          <p class="section-desc" data-i18n="featuresDesc">
+            System-wide RPM integration with clean boundaries between Epic's unmodified binaries and MIT-licensed packaging glue.
+          </p>
+        </div>
+
+        <div class="ledger">
+          <article class="ledger-row">
+            <svg class="ledger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect x="3" y="4" width="18" height="14" rx="2"/>
+              <path d="M8 21h8m-4-3v3"/>
+            </svg>
+            <div>
+              <h3 class="ledger-title" data-i18n="feat1Title">Native Fedora runtime</h3>
+              <p class="ledger-desc" data-i18n="feat1Desc">Runs against system WebKitGTK 4.1, GTK 3, and libsoup 3 with native Wayland support, app menu integration, and com.epicgames.launcher:// URI handling.</p>
+            </div>
+          </article>
+
+          <article class="ledger-row">
+            <svg class="ledger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v6h-6"/>
+            </svg>
+            <div>
+              <h3 class="ledger-title" data-i18n="feat2Title">Automatic &amp; DNF updates</h3>
+              <p class="ledger-desc" data-i18n="feat2Desc">Updates via standard dnf upgrade (and GNOME Software / Discover), plus a sandboxed hourly systemd timer tracking Epic's releases automatically.</p>
+            </div>
+          </article>
+
+          <article class="ledger-row">
+            <svg class="ledger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+            <div>
+              <h3 class="ledger-title" data-i18n="feat3Title">Unmodified Epic binaries</h3>
+              <p class="ledger-desc" data-i18n="feat3Desc">EpicGamesLauncher and libEOSSDK-Linux-Shipping.so are extracted verbatim from Epic's official AppImage — never patched, stripped, or exported system-wide.</p>
+            </div>
+          </article>
+
+          <article class="ledger-row">
+            <svg class="ledger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M4 12h16M4 6h16M4 18h10"/>
+            </svg>
+            <div>
+              <h3 class="ledger-title" data-i18n="feat4Title">Protonfixes &amp; safe fallback</h3>
+              <p class="ledger-desc" data-i18n="feat4Desc">Parses umu-database.csv (RFC 4180) to pass UMU_ID and STORE=egs; if a chosen Proton or this package is removed, games fall back to proton.epic seamlessly.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="security" aria-labelledby="security-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" id="security-title" data-i18n="securityTitle">Cryptographic trust &amp; repository files</h2>
+          <p class="section-desc" data-i18n="securityDesc">
+            Every RPM, DNF metadata index, and checksum manifest is built in GitHub Actions, signed with an isolated Ed25519 subkey, and backed by GitHub SLSA provenance attestations.
+          </p>
+        </div>
+
+        <div class="trust-layout">
+          <div class="trust-panel">
+            <h3 data-i18n="trustChainTitle">Verification chain</h3>
+            <ul class="trust-list">
+              <li data-i18n-html="trustItem1"><strong>Ed25519 OpenPGP:</strong> offline certify-only master key with a dedicated sign-only subkey isolated in a <code>main</code>-only GitHub Environment. Both <code>gpgcheck=1</code> and <code>repo_gpgcheck=1</code> are enforced.</li>
+              <li data-i18n-html="trustItem2"><strong>SLSA Build Provenance:</strong> every release RPM, <code>SHA256SUMS*</code>, and public key carries a GitHub Artifact Attestation tied to <code>release.yml@refs/heads/main</code>.</li>
+              <li data-i18n-html="trustItem3"><strong>Hardened updater:</strong> checks host Fedora version match, <code>gpgv</code> signature, SHA-256 digest, isolated <code>rpmkeys --checksig</code>, and RPM header metadata before upgrading.</li>
+            </ul>
+          </div>
+
+          <div class="trust-panel">
+            <h3 data-i18n="artifactsTitle">Direct repository endpoints</h3>
+            <ul class="artifact-links">
+              <li>
+                <a class="artifact-link" href="@PAGES_URL@/epic-games-fedora.repo">
+                  <span data-i18n="artRepo">DNF repo configuration</span>
+                  <code>epic-games-fedora.repo</code>
+                </a>
+              </li>
+              <li>
+                <a class="artifact-link" href="@PAGES_URL@/RPM-GPG-KEY-epic-games-fedora">
+                  <span data-i18n="artKey">Public OpenPGP signing key</span>
+                  <code>RPM-GPG-KEY-epic-games-fedora</code>
+                </a>
+              </li>
+              <li>
+                <a class="artifact-link" href="https://github.com/@REPO@/releases/tag/@RELEASE_TAG@">
+                  <span data-i18n="artRelease">Latest GitHub Release</span>
+                  <code>@RELEASE_TAG@</code>
+                </a>
+              </li>
+              <li>
+                <a class="artifact-link" id="docs-link" href="https://github.com/@REPO@#security-and-verification">
+                  <span data-i18n="artDocs">Full documentation &amp; architecture</span>
+                  <code>@REPO@</code>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <details class="verify-details">
+          <summary class="verify-summary">
+            <span data-i18n="verifySummary">Verify downloaded RPM &amp; SLSA attestation independently</span>
+            <svg class="verify-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </summary>
+          <div class="verify-body">
+            <div class="code-block">
+              <div class="code-block-bar">
+                <span class="code-lang" data-i18n="verifyLabel">bash · verification</span>
+                <button type="button" class="copy-btn js-only" data-copy-target="cmd-verify">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  <span data-i18n="copy">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre" tabindex="0"><code id="cmd-verify"># 1. Verify GitHub SLSA Build Provenance attestation
+gh attestation verify ./epic-games-launcher-*.x86_64.rpm --repo @REPO@
+
+# 2. Verify RPM OpenPGP signature in an isolated rpmdb
+rpmkeys --dbpath /tmp/epic-rpmdb --import @PAGES_URL@/RPM-GPG-KEY-epic-games-fedora
+rpmkeys --dbpath /tmp/epic-rpmdb --checksig ./epic-games-launcher-*.x86_64.rpm</code></pre>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="section" id="operations" aria-labelledby="ops-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" id="ops-title" data-i18n="opsTitle">Updates &amp; clean removal</h2>
+          <p class="section-desc" data-i18n="opsDesc">
+            Standard Fedora package lifecycle with optional manual controls.
+          </p>
+        </div>
+
+        <div class="ops-grid">
+          <div class="ops-card">
+            <h3 data-i18n="opsUpdateTitle">Check or pause automatic updates</h3>
+            <p data-i18n="opsUpdateDesc">
+              Updates run via regular dnf upgrade and an hourly timer. You can check manually or disable the background timer at any time.
+            </p>
+            <div class="code-block">
+              <div class="code-block-bar">
+                <span class="code-lang">systemd · cli</span>
+                <button type="button" class="copy-btn js-only" data-copy-target="cmd-check">
+                  <span data-i18n="copy">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre" tabindex="0"><code id="cmd-check">/usr/libexec/epic-games-fedora/epic-games-update --check
+sudo systemctl disable --now epic-games-fedora-update.timer</code></pre>
+            </div>
+          </div>
+
+          <div class="ops-card">
+            <h3 data-i18n="opsRemoveTitle">Uninstall cleanly</h3>
+            <p data-i18n="opsRemoveDesc">
+              Your installed games, Epic data, and Proton settings remain untouched; games fall back to Epic's built-in Proton.
+            </p>
+            <div class="code-block">
+              <div class="code-block-bar">
+                <span class="code-lang">dnf</span>
+                <button type="button" class="copy-btn js-only" data-copy-target="cmd-remove">
+                  <span data-i18n="copy">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre" tabindex="0"><code id="cmd-remove">sudo dnf remove epic-games-launcher
+sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p class="footer-disclaimer" data-i18n="disclaimer">
+        Unofficial community package maintained by snaplyze; not affiliated with or endorsed by Epic Games, Inc. Packaging scripts, tray shim, and epic-games-proton are MIT-licensed; EpicGamesLauncher and EOS SDK remain proprietary software of Epic Games, Inc.
+      </p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/@REPO@" data-i18n="footerRepo">Repository</a></li>
+        <li><a href="https://github.com/@REPO@/releases" data-i18n="footerReleases">Releases</a></li>
+        <li><a href="https://github.com/@REPO@/issues" data-i18n="footerIssues">Issues</a></li>
+        <li><a href="https://github.com/@REPO@/blob/main/LICENSE" data-i18n="footerLicense">License</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

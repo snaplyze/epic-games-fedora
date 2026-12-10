@@ -3,7 +3,7 @@
 #   - fedora/<version>/x86_64/repodata/{repomd.xml,repomd.xml.asc,...} (xml:base -> GitHub Releases)
 #   - epic-games-fedora.repo (gpgcheck=1, repo_gpgcheck=1)
 #   - RPM-GPG-KEY-epic-games-fedora
-#   - index.html
+#   - index.html + styles.css + app.js + assets/ (из --site-dir)
 #
 # Использование:
 #   build-dnf-repo.sh \
@@ -17,7 +17,8 @@
 #     --pubkey <path> \
 #     --gnupg-home <dir> \
 #     --subkey-fpr <40-hex> \
-#     --passphrase-file <path>
+#     --passphrase-file <path> \
+#     [--site-dir <dir>]
 
 set -euo pipefail
 umask 022
@@ -28,6 +29,7 @@ die() {
   exit 1
 }
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 assets_dir=""
 out_dir=""
 repo=""
@@ -39,6 +41,7 @@ pubkey=""
 gnupg_home=""
 subkey_fpr=""
 passphrase_file=""
+site_dir="$script_dir/../../site"
 
 while (($# > 0)); do
   case "$1" in
@@ -97,6 +100,11 @@ while (($# > 0)); do
       passphrase_file=$2
       shift 2
       ;;
+    --site-dir)
+      (($# >= 2)) || die "для --site-dir требуется значение"
+      site_dir=$2
+      shift 2
+      ;;
     *)
       die "неизвестный аргумент: $1"
       ;;
@@ -115,6 +123,10 @@ pages_url=${pages_url%/}
 [[ -n $gnupg_home && -d $gnupg_home ]] || die "каталог --gnupg-home не найден: '$gnupg_home'"
 [[ $subkey_fpr =~ ^[0-9A-F]{40}$ ]] || die "некорректный --subkey-fpr: '$subkey_fpr'"
 [[ -n $passphrase_file && -f $passphrase_file ]] || die "файл --passphrase-file не найден: '$passphrase_file'"
+[[ -n $site_dir && -d $site_dir ]] || die "каталог шаблона сайта --site-dir не найден: '$site_dir'"
+for req_site_file in index.html.in styles.css app.js assets/favicon.svg assets/proton-selection.png; do
+  [[ -f $site_dir/$req_site_file ]] || die "в --site-dir отсутствует обязательный файл: $req_site_file"
+done
 
 IFS=',' read -r -a versions <<< "$versions_csv"
 ((${#versions[@]} > 0)) || die "пустой список --versions"
@@ -239,38 +251,53 @@ chmod 0644 "$out_dir/epic-games-fedora.repo"
 
 fedora_list=$(printf '%s, ' "${versions[@]}")
 fedora_list=${fedora_list%, }
-cat > "$out_dir/index.html" <<EOF
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Epic Games Launcher for Fedora — DNF Repository</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 48rem; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.55; }
-    pre { padding: 0.9rem 1rem; border-radius: 0.5rem; overflow-x: auto; background: rgba(127,127,127,0.12); }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .meta { opacity: 0.8; font-size: 0.95rem; }
-  </style>
-</head>
-<body>
-  <h1>Epic Games Launcher for Fedora</h1>
-  <p>Unofficial OpenPGP-signed DNF repository for Fedora ${fedora_list} (<code>x86_64</code>).</p>
-  <h2>Installation</h2>
-  <pre><code>sudo dnf config-manager addrepo --from-repofile=${pages_url}/epic-games-fedora.repo
-sudo dnf install epic-games-launcher</code></pre>
-  <p>On first install, <code>dnf</code> prompts to import the signing key:</p>
-  <pre><code>${fpr_pretty}</code></pre>
-  <p class="meta">
-    Latest release: <a href="https://github.com/${repo}/releases/tag/${release_tag}"><code>${release_tag}</code></a> ·
-    <a href="${pages_url}/epic-games-fedora.repo">epic-games-fedora.repo</a> ·
-    <a href="${pages_url}/RPM-GPG-KEY-epic-games-fedora">RPM-GPG-KEY-epic-games-fedora</a> ·
-    <a href="https://github.com/${repo}">GitHub</a>
-  </p>
-</body>
-</html>
-EOF
+epic_version=${rpm_evr%%-*}
+fedora_rpm_links=""
+for v in "${versions[@]}"; do
+  rpm_name="epic-games-launcher-$rpm_evr.fc$v.x86_64.rpm"
+  fedora_rpm_links+="              <li><a class=\"rpm-link\" href=\"${release_base_url}${rpm_name}\"><span>Fedora ${v}</span><code>.fc${v}.x86_64.rpm</code></a></li>"$'\n'
+done
+fedora_rpm_links=${fedora_rpm_links%$'\n'}
+
+TPL_RELEASE_TAG=$release_tag \
+TPL_EPIC_VERSION=$epic_version \
+TPL_RPM_EVR=$rpm_evr \
+TPL_FEDORA_LIST=$fedora_list \
+TPL_FEDORA_RPM_LINKS=$fedora_rpm_links \
+TPL_PAGES_URL=$pages_url \
+TPL_REPO=$repo \
+TPL_FINGERPRINT=$fpr_pretty \
+awk '
+  function replace_all(s, needle, repl,    pos, out, nlen) {
+    nlen = length(needle)
+    out = ""
+    while ((pos = index(s, needle)) > 0) {
+      out = out substr(s, 1, pos - 1) repl
+      s = substr(s, pos + nlen)
+    }
+    return out s
+  }
+  {
+    line = $0
+    line = replace_all(line, "@RELEASE_TAG@", ENVIRON["TPL_RELEASE_TAG"])
+    line = replace_all(line, "@EPIC_VERSION@", ENVIRON["TPL_EPIC_VERSION"])
+    line = replace_all(line, "@RPM_EVR@", ENVIRON["TPL_RPM_EVR"])
+    line = replace_all(line, "@FEDORA_LIST@", ENVIRON["TPL_FEDORA_LIST"])
+    line = replace_all(line, "@FEDORA_RPM_LINKS@", ENVIRON["TPL_FEDORA_RPM_LINKS"])
+    line = replace_all(line, "@PAGES_URL@", ENVIRON["TPL_PAGES_URL"])
+    line = replace_all(line, "@REPO@", ENVIRON["TPL_REPO"])
+    line = replace_all(line, "@FINGERPRINT@", ENVIRON["TPL_FINGERPRINT"])
+    print line
+  }
+' "$site_dir/index.html.in" > "$out_dir/index.html"
 chmod 0644 "$out_dir/index.html"
+
+if grep -qE '@[A-Z0-9_]+@' "$out_dir/index.html"; then
+  die "в сгенерированном index.html остались неподставленные плейсхолдеры"
+fi
+
+for asset in styles.css app.js assets/favicon.svg assets/proton-selection.png; do
+  install -Dpm0644 "$site_dir/$asset" "$out_dir/$asset"
+done
 
 echo "DNF-репозиторий собран в $out_dir (Fedora: $fedora_list, релиз: $release_tag)"
