@@ -483,7 +483,8 @@ jobs:
           for site_asset in styles.css app.js assets/favicon.svg assets/proton-selection.png; do
             curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
               --retry 3 --connect-timeout 15 --max-time 30 \
-              "$base/$site_asset" -o /dev/null
+              "$base/$site_asset" -o "$tmp/site-asset"
+            cmp -s "$tmp/site-asset" "site/$site_asset"
           done
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             --retry 3 --connect-timeout 15 --max-time 30 \

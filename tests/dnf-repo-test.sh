@@ -250,6 +250,24 @@ EOF
     gpgv --keyring "$work/pub.gpg" \
       "$out_site/fedora/$fc_ver/x86_64/repodata/repomd.xml.asc" \
       "$out_site/fedora/$fc_ver/x86_64/repodata/repomd.xml"
+
+  # Негативный тест: шаблон с неизвестным @PLACEHOLDER@ отклоняется.
+  cp -R "$repo_root/site" "$work/bad-tpl-site"
+  printf '\n<!-- @UNKNOWN_TOKEN@ -->\n' >> "$work/bad-tpl-site/index.html.in"
+  run_expect_fail "отклоняет неподставленный плейсхолдер в шаблоне" "неподставленные плейсхолдеры" \
+    "$script" \
+      --assets-dir "$work/assets" \
+      --out-dir "$work/site-bad-tpl" \
+      --repo "snaplyze/epic-games-fedora" \
+      --pages-url "https://snaplyze.github.io/epic-games-fedora/" \
+      --release-tag "$tag" \
+      --rpm-evr "$rpm_evr" \
+      --versions "$fc_ver" \
+      --pubkey "$work/test-pub.asc" \
+      --gnupg-home "$gnupg_home" \
+      --subkey-fpr "$subkey_fpr" \
+      --passphrase-file "$work/test-pass" \
+      --site-dir "$work/bad-tpl-site"
 fi
 
 finish_checks

@@ -225,5 +225,5 @@ The packaging revision lives in [`packaging/RELEASE`](packaging/RELEASE); bump i
 
 This project is an unofficial community package maintained by [snaplyze](https://github.com/snaplyze) and is **not** affiliated with or endorsed by Epic Games, Inc.
 
-- Packaging scripts, systemd units, tray shim (`tray/epic-games-tray.c`), and `epic-games-proton` are licensed under the **MIT License** — see [LICENSE](LICENSE).
+- Packaging scripts, systemd units, tray shim (`tray/epic-games-tray.c`), static portal (`site/`), and `epic-games-proton` are licensed under the **MIT License** — see [LICENSE](LICENSE).
 - `EpicGamesLauncher` and `libEOSSDK-Linux-Shipping.so` remain proprietary software of Epic Games, Inc.

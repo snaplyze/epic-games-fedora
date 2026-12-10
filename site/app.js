@@ -10,7 +10,7 @@
       pageDesc: 'Unofficial OpenPGP-signed RPM package and DNF repository for Epic Games Launcher on Fedora Linux (x86_64) with per-game Proton selection and automatic updates.',
       skip: 'Skip to main content',
       langGroup: 'Language',
-      themeAria: 'Switch color theme',
+      themePrefix: 'Theme: ',
       themeSystem: 'Auto',
       themeLight: 'Light',
       themeDark: 'Dark',
@@ -89,7 +89,7 @@
       pageDesc: 'Неофициальный RPM-пакет и OpenPGP-подписанный DNF-репозиторий Epic Games Launcher для Fedora Linux (x86_64) с выбором Proton для каждой игры и автообновлением.',
       skip: 'Перейти к основному содержимому',
       langGroup: 'Язык',
-      themeAria: 'Переключить цветовую тему',
+      themePrefix: 'Тема: ',
       themeSystem: 'Авто',
       themeLight: 'Светлая',
       themeDark: 'Тёмная',
@@ -196,10 +196,17 @@
   function detectInitialLang() {
     var saved = safeStorageGet(STORAGE_LANG);
     if (saved === 'en' || saved === 'ru') return saved;
-    var langs = navigator.languages || [navigator.language || 'en'];
+    var langs = (navigator.languages && navigator.languages.length)
+      ? navigator.languages
+      : [navigator.language || 'en'];
     for (var i = 0; i < langs.length; i++) {
-      if (typeof langs[i] === 'string' && langs[i].toLowerCase().indexOf('ru') === 0) {
+      if (typeof langs[i] !== 'string') continue;
+      var code = langs[i].toLowerCase();
+      if (code === 'ru' || code.indexOf('ru-') === 0 || code.indexOf('ru_') === 0) {
         return 'ru';
+      }
+      if (code === 'en' || code.indexOf('en-') === 0 || code.indexOf('en_') === 0) {
+        return 'en';
       }
     }
     return 'en';
@@ -344,6 +351,7 @@
       return navigator.clipboard.writeText(text);
     }
     return new Promise(function (resolve, reject) {
+      var prev = document.activeElement;
       var area = document.createElement('textarea');
       area.value = text;
       area.setAttribute('readonly', '');
@@ -354,10 +362,12 @@
       try {
         var ok = document.execCommand('copy');
         document.body.removeChild(area);
+        if (prev && typeof prev.focus === 'function') prev.focus();
         if (ok) resolve();
         else reject(new Error('execCommand copy failed'));
       } catch (err) {
         document.body.removeChild(area);
+        if (prev && typeof prev.focus === 'function') prev.focus();
         reject(err);
       }
     });
