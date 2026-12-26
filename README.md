@@ -206,7 +206,7 @@ Your games and Epic settings in `~/.local/share/com.epicgames.eglv2`, as well as
 
 ### Local build
 
-Requires Fedora (`x86_64`) with `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq`, and `curl` (plus `rpmlint`, `cpio`, `createrepo_c`, `zstd`, `shellcheck`, and `xorg-x11-server-Xvfb` for full verification; `rustfmt` and `clippy` are used in CI).
+Requires Fedora (`x86_64`) with `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq`, and `curl` (plus `rpmlint`, `bsdtar`, `createrepo_c`, `zstd`, `shellcheck`, and `xorg-x11-server-Xvfb` for full verification; `rustfmt` and `clippy` are used in CI).
 
 ```sh
 packaging/scripts/build-rpm.sh build

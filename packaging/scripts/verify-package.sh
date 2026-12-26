@@ -62,16 +62,13 @@ grep -q 'libayatana-appindicator3' <<<"$provides" && fail "утечка libayata
 # Адрес релизов подставлен во всех 3 файлах с @UPDATE_REPO@, библиотека трея валидна.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Через файл, а не канал: cpio закрывает вход, найдя все файлы, и rpm2cpio
-# получил бы SIGPIPE.
-rpm2cpio "$rpm_file" >"$work/payload.cpio"
-(cd "$work" && cpio -idm --quiet <payload.cpio \
+# Потоковое извлечение через bsdtar: без временного payload.cpio (~326 МиБ) и в ~4× быстрее rpm2cpio.
+bsdtar -xf "$rpm_file" -C "$work" \
   ./usr/libexec/epic-games-fedora/epic-games-update \
   ./usr/lib/systemd/system/epic-games-fedora-update.service \
   ./usr/lib/systemd/system/epic-games-fedora-update.timer \
   ./usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1 \
-  ./etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora)
-rm -f "$work/payload.cpio"
+  ./etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
 
 if [[ ! -f $work/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora ]] ||
   ! cmp -s "$work/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora" "$repo_root/packaging/rpm/RPM-GPG-KEY-epic-games-fedora"; then
