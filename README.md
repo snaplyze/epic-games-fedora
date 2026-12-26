@@ -221,6 +221,12 @@ The packaging revision lives in [`packaging/RELEASE`](packaging/RELEASE); bump i
 
 ---
 
+## Contributing and tracking
+
+Tasks, hypotheses, and release planning are tracked exclusively in [GitHub Issues](https://github.com/snaplyze/epic-games-fedora/issues); see [CONTRIBUTING.md](CONTRIBUTING.md) for the issue/PR workflow and [AGENTS.md](AGENTS.md) for repository structure, invariants, and checks. Evergreen architecture and build documentation lives in this README, [README.ru.md](README.ru.md), and `AGENTS.md` — local plan or audit files are not used.
+
+---
+
 ## License
 
 This project is an unofficial community package maintained by [snaplyze](https://github.com/snaplyze) and is **not** affiliated with or endorsed by Epic Games, Inc.

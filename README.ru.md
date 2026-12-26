@@ -221,6 +221,12 @@ shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 
 ---
 
+## Участие и трекер
+
+Задачи, гипотезы и планирование релизов ведутся только в [GitHub Issues](https://github.com/snaplyze/epic-games-fedora/issues); порядок работы с issue/PR описан в [CONTRIBUTING.md](CONTRIBUTING.md), структура, инварианты и проверки — в [AGENTS.md](AGENTS.md). Вечная документация по архитектуре и сборке живёт в этом README, [README.md](README.md) и `AGENTS.md`; локальные планы и аудиты не используются.
+
+---
+
 ## Лицензия
 
 Проект является неофициальным пакетом сообщества, поддерживаемым [snaplyze](https://github.com/snaplyze), и **не связан** с Epic Games, Inc.
