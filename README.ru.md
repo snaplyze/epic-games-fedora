@@ -2,23 +2,28 @@
 
 [English](README.md) · **Русский**
 
-# Epic Games Launcher для Fedora
+<br>
 
-**Неофициальный RPM-пакет с OpenPGP-подписью и DNF-репозиторий для Fedora Linux (`x86_64`)**
-*Системный WebKitGTK 4.1 и нативный Wayland · Выбор Proton для каждой игры · Автообновления*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-ru-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-ru-light.png">
+  <img src="docs/assets/hero-ru-light.png" alt="Epic Games Launcher для Fedora — неофициальный RPM-пакет и подписанный DNF-репозиторий" width="100%">
+</picture>
 
-[![Последний релиз](https://img.shields.io/github/v/release/snaplyze/epic-games-fedora?style=flat-square&label=release&color=3c6eb4)](https://github.com/snaplyze/epic-games-fedora/releases/latest)
-[![Package CI](https://img.shields.io/github/actions/workflow/status/snaplyze/epic-games-fedora/package.yml?branch=main&style=flat-square&label=package)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/package.yml)
-[![Release pipeline](https://img.shields.io/github/actions/workflow/status/snaplyze/epic-games-fedora/release.yml?branch=main&style=flat-square&label=release%20pipeline)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/release.yml)
-[![Fedora N & N-1 x86_64](https://img.shields.io/badge/Fedora-N%20%26%20N--1%20%28x86__64%29-3c6eb4?style=flat-square&logo=fedora&logoColor=white)](https://snaplyze.github.io/epic-games-fedora/)
-[![Подписано OpenPGP и SLSA](https://img.shields.io/badge/signed-OpenPGP%20%2B%20SLSA-2ea043?style=flat-square)](#безопасность-и-проверка)
-[![Лицензия MIT (упаковка)](https://img.shields.io/badge/license-MIT%20%28packaging%29-6e7681?style=flat-square)](LICENSE)
+<h1 align="center">Epic Games Launcher для Fedora</h1>
 
-[Быстрый старт](#быстрый-старт) · [Возможности](#возможности) · [Выбор Proton](#выбор-proton) · [Безопасность](#безопасность-и-проверка) · [Обновления и диагностика](#обновления-и-диагностика) · [Сборка](#сборка-и-релизы)
+<p align="center"><sub>Неофициальный RPM-пакет с OpenPGP-подписью и DNF-репозиторий для Fedora Linux (<code>x86_64</code>)</sub></p>
+
+[![Последний релиз](https://img.shields.io/github/v/release/snaplyze/epic-games-fedora?style=for-the-badge&label=Release&color=3c6eb4)](https://github.com/snaplyze/epic-games-fedora/releases/latest)
+[![Package CI](https://img.shields.io/github/actions/workflow/status/snaplyze/epic-games-fedora/package.yml?branch=main&style=for-the-badge&label=Package%20CI)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/package.yml)
+[![Release pipeline](https://img.shields.io/github/actions/workflow/status/snaplyze/epic-games-fedora/release.yml?branch=main&style=for-the-badge&label=Release%20Pipeline)](https://github.com/snaplyze/epic-games-fedora/actions/workflows/release.yml)
+[![Fedora N & N-1 x86_64](https://img.shields.io/badge/Fedora-N%20%26%20N--1%20%28x86__64%29-3c6eb4?style=for-the-badge&logo=fedora&logoColor=white)](https://snaplyze.github.io/epic-games-fedora/)
+[![Подписано OpenPGP и SLSA](https://img.shields.io/badge/Signed-OpenPGP%20%2B%20SLSA-2ea043?style=for-the-badge)](#безопасность-и-проверка)
+[![Лицензия MIT (упаковка)](https://img.shields.io/badge/License-MIT%20%28packaging%29-6e7681?style=for-the-badge)](LICENSE)
 
 <br>
 
-<img src="docs/screenshots/proton-selection.png" alt="Окно «Epic Games: выбор Proton» (GTK 4 / libadwaita)" width="680">
+**[Быстрый старт](#быстрый-старт)** · **[Возможности](#возможности)** · **[Выбор Proton](#выбор-proton)** · **[Безопасность](#безопасность-и-проверка)** · **[Обновления и диагностика](#обновления-и-диагностика)** · **[Сборка](#сборка-и-релизы)** · **[Портал](https://snaplyze.github.io/epic-games-fedora/)**
 
 </div>
 
@@ -26,14 +31,16 @@
 
 ## Быстрый старт
 
-Подключите подписанный DNF-репозиторий и установите `epic-games-launcher` (поддерживаются актуальные стабильные выпуски Fedora `N` и `N-1`, `x86_64`):
+| Шаг | Действие |
+| :---: | --- |
+| **1** | Подключите подписанный DNF-репозиторий (`Fedora N` и `N-1`, `x86_64`; `$releasever` подставляется автоматически). |
+| **2** | Установите `epic-games-launcher` через `dnf` и подтвердите импорт ключа подписи OpenPGP при первой установке. |
+| **3** | Откройте **Epic Games Launcher** из меню приложений и войдите в аккаунт. |
 
 ```sh
 sudo dnf config-manager addrepo --from-repofile=https://snaplyze.github.io/epic-games-fedora/epic-games-fedora.repo
 sudo dnf install epic-games-launcher
 ```
-
-Откройте **Epic Games Launcher** из меню приложений и войдите в аккаунт.
 
 > [!NOTE]
 > При первой установке `dnf` загрузит OpenPGP-ключ подписи репозитория (`gpgcheck=1`, `repo_gpgcheck=1`) и попросит подтвердить его импорт:
@@ -65,20 +72,28 @@ sudo dnf install epic-games-launcher
 | **Подписанный DNF-репозиторий** | Размещён на [GitHub Pages](https://snaplyze.github.io/epic-games-fedora/) с OpenPGP-подписью метаданных `repodata` (`repo_gpgcheck=1` + `gpgcheck=1`), автоматическим выбором `$releasever` и загрузкой RPM напрямую из GitHub Releases. |
 | **Автоматические обновления** | Обновления приходят через обычный `dnf upgrade` (а также GNOME Software / KDE Discover) и через изолированный почасовой `systemd`-таймер, который проверяет подписи перед установкой. |
 | **Выбор Proton для каждой игры** | Нативное окно на GTK 4 / libadwaita (`epic-games-proton`) для выбора Proton по умолчанию или переопределения под конкретную игру: GE-Proton от Epic, DW-Proton, Proton-CachyOS, Steam Proton (нативный и Flatpak) и `compatibilitytools.d`. |
-| **Protonfixes (`UMU_ID`)** | Автоматически передаёт `UMU_ID` и `STORE=egs` (из `umu-database.csv` выбранного Proton), чтобы применялись игровые исправления `protonfixes`. |
+| **Protonfixes (`UMU_ID`)** | Автоматически передаёт `UMU_ID` и `STORE=egs` (из `umu-database.csv` выбранного Proton по RFC 4180), чтобы применялись игровые исправления `protonfixes`. |
 | **Безопасный откат и локализация** | Удаление стороннего Proton или самого пакета безболезненно откатывает запуск на оригинальный Proton от Epic (`proton.epic`). Интерфейс, пункт трея и уведомления автоматически следуют системной локали (русский / английский). |
 
 ---
 
 ## Выбор Proton
 
+<div align="center">
+  <img src="docs/screenshots/proton-selection.png" alt="Окно «Epic Games: выбор Proton» (GTK 4 / libadwaita)" width="680">
+  <br>
+  <sub><code>epic-games-proton</code> — нативная утилита на GTK 4 / libadwaita в составе пакета (русский и английский интерфейс).</sub>
+</div>
+
+<br>
+
 Окно **«Epic Games: выбор Proton»** открывается тремя способами:
 
-1. **Меню в трее:** нажмите **«Выбрать Proton для игр»** (первый пункт в контекстном меню иконки Epic Games Launcher).
-2. **Меню приложений:** нажмите правой кнопкой на ярлык **Epic Games Launcher** и выберите **«Выбрать Proton»**.
-3. **Уведомление при первом запуске:** нажмите **«Выбрать Proton»** в системном уведомлении при первом старте новой Windows-игры (после выбора Proton для игры больше не показывается).
-
-Утилита намеренно имеет `NoDisplay=true` в своём `.desktop`-файле, чтобы не дублировать ярлык Epic в меню приложений.
+| Способ | Как открыть |
+| --- | --- |
+| **Меню в трее** | Нажмите **«Выбрать Proton для игр»** (первый пункт в контекстном меню иконки Epic Games Launcher). |
+| **Меню приложений** | Нажмите правой кнопкой на ярлык **Epic Games Launcher** и выберите **«Выбрать Proton»** (без дубля ярлыка — `NoDisplay=true`). |
+| **Уведомление при первом запуске** | Нажмите **«Выбрать Proton»** в системном уведомлении при первом старте новой Windows-игры (после выбора Proton для игры больше не показывается). |
 
 Внутри окна:
 
@@ -112,7 +127,7 @@ flowchart LR
 - **Хук Proton (`epic-games-proton-hook`):** отслеживает `~/.local/share/com.epicgames.eglv2/compat/runtime/` через `epic-games-fedora-proton-hook.path`, атомарно сохраняет оригинальный скрипт запуска Epic как `proton.epic` и устанавливает лёгкую заглушку, вызывающую `epic-games-proton-router`. При удалении пакета или исчезновении выбранного Proton заглушка откатывается напрямую на `proton.epic`.
 - **Конфигурация и журнал:**
   - Конфиг: `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf`
-  - Лог запусков: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (ротация в `proton.log.1` при размере >256 КиБ)
+  - Лог запусков: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (ротация в `proton.log.1` при размере ≥256 КиБ)
 - **Подменная библиотека трея (`/usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1`):** собрана с собственным `SONAME` (`libepic-games-fedora-tray.so`) и абсолютным `DT_NEEDED` на `/usr/lib64/libayatana-appindicator3.so.1` во избежание рекурсии `dlopen`. Пункт меню добавляется только процессу `EpicGamesLauncher`, а каталог трея вырезается из `LD_LIBRARY_PATH` перед запуском игр и `epic-games-proton`.
 
 </details>
@@ -191,7 +206,7 @@ sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
 
 ### Локальная сборка
 
-Требуется Fedora (`x86_64`) с установленными `rpm-build`, `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq`, `curl` (плюс `rpmlint`, `cpio`, `createrepo_c`, `zstd`, `shellcheck` и `xorg-x11-server-Xvfb` для полного набора проверок).
+Требуется Fedora (`x86_64`) с установленными `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq` и `curl` (плюс `rpmlint`, `cpio`, `createrepo_c`, `zstd`, `shellcheck` и `xorg-x11-server-Xvfb` для полного набора проверок; `rustfmt` и `clippy` используются в CI).
 
 ```sh
 packaging/scripts/build-rpm.sh build
@@ -217,7 +232,7 @@ shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 2. Собирает, проверяет и тестирует чистую установку на активных стабильных выпусках Fedora (`N` и `N-1`) через `.github/workflows/package.yml`.
 3. Подписывает все RPM, `SHA256SUMS*` и `repodata/repomd.xml` в защищённом окружении `release`, формирует GitHub SLSA аттестации, публикует GitHub Release и разворачивает + проверяет подписанный DNF-репозиторий и веб-страницу на [GitHub Pages](https://snaplyze.github.io/epic-games-fedora/).
 
-Ревизия упаковки хранится в [`packaging/RELEASE`](packaging/RELEASE): её увеличение запускает новый релиз упаковки без ожидания новой версии Epic.
+Ревизия упаковки хранится в [`packaging/RELEASE`](packaging/RELEASE): её увеличение запускает новый релиз упаковки или портала (`site/`) без ожидания новой версии Epic.
 
 ---
 
@@ -231,5 +246,5 @@ shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 
 Проект является неофициальным пакетом сообщества, поддерживаемым [snaplyze](https://github.com/snaplyze), и **не связан** с Epic Games, Inc.
 
-- Скрипты упаковки, systemd-юниты, подменная библиотека трея (`tray/epic-games-tray.c`), статическая страница (`site/`) и `epic-games-proton` распространяются под лицензией **MIT** — см. [LICENSE](LICENSE).
-- `EpicGamesLauncher` и `libEOSSDK-Linux-Shipping.so` остаются проприетарным ПО Epic Games, Inc.
+- Скрипты упаковки, systemd-юниты, подменная библиотека трея (`tray/epic-games-tray.c`), статическая страница (`site/`, за исключением встроенного логотипа Epic Games) и `epic-games-proton` распространяются под лицензией **MIT** — см. [LICENSE](LICENSE).
+- `EpicGamesLauncher`, `libEOSSDK-Linux-Shipping.so` и официальный логотип Epic Games (в `site/assets/favicon.svg` и `docs/assets/hero-*.png`) остаются проприетарным ПО и товарными знаками Epic Games, Inc.

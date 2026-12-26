@@ -32,7 +32,7 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="@PAGES_URL@/">
-        <img class="brand-mark" src="assets/favicon.svg" width="32" height="32" alt="">
+        <img class="brand-mark" src="assets/favicon.svg" width="36" height="36" alt="">
         <span class="brand-name">epic-games-fedora</span>
       </a>
 
@@ -424,7 +424,7 @@ sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo</code></pre>
   <footer class="footer">
     <div class="container footer-inner">
       <p class="footer-disclaimer" data-i18n="disclaimer">
-        Unofficial community package maintained by snaplyze; not affiliated with or endorsed by Epic Games, Inc. Packaging scripts, tray shim, and epic-games-proton are MIT-licensed; EpicGamesLauncher and EOS SDK remain proprietary software of Epic Games, Inc.
+        Unofficial community package maintained by snaplyze; not affiliated with or endorsed by Epic Games, Inc. Packaging scripts, tray shim, static portal (site/, excluding the embedded Epic Games logo), and epic-games-proton are MIT-licensed; EpicGamesLauncher, EOS SDK, and the official Epic Games logo remain proprietary software and trademarks of Epic Games, Inc.
       </p>
       <ul class="footer-links">
         <li><a href="https://github.com/@REPO@" data-i18n="footerRepo">Repository</a></li>
