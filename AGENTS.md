@@ -9,7 +9,7 @@
   - `tests/update-test.sh`
   - `tests/dnf-repo-test.sh`
   - `desktop-file-validate data/applications/*.desktop`
-- **Полные обязательные проверки** (выполняются в CI workflow `Package` в контейнерах активных стабильных версий Fedora `N` и `N-1`; локально требуют `BuildRequires` из `packaging/rpm/epic-games-launcher.spec`, а также `rpm-build`, `rpmlint`, `curl`, `jq`, `git`, `tar`, `xz`, `cpio`, `xorg-x11-server-Xvfb`, доступ к CDN Epic и crates.io):
+- **Полные обязательные проверки** (выполняются в CI workflow `Package` в контейнерах активных стабильных версий Fedora `N` и `N-1`; локально требуют `BuildRequires` из `packaging/rpm/epic-games-launcher.spec`, а также `rpm-build`, `rpmlint`, `curl`, `jq`, `git`, `tar`, `xz`, `bsdtar`, `xorg-x11-server-Xvfb`, доступ к CDN Epic и crates.io):
   - Сборка RPM и `%check` (включает `tests/proton-hook-test.sh`, `tests/launch-test.sh`, `tests/update-test.sh`, `tests/dnf-repo-test.sh`, `(cd proton-gui && cargo test --release --offline --locked)` и `desktop-file-validate`): `packaging/scripts/build-rpm.sh build`
   - Проверка собранного RPM (состав файлов, зависимости, подстановка `@UPDATE_REPO@`, SONAME/DT_NEEDED трея, `rpmlint`): `packaging/scripts/verify-package.sh build/RPMS/x86_64/epic-games-launcher-*.rpm`
   - Проверка генерации подписанного DNF-репозитория (требует `createrepo_c`, `zstd`, `gnupg2`): `tests/dnf-repo-test.sh build/RPMS/x86_64/epic-games-launcher-*.rpm`

@@ -206,7 +206,7 @@ sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
 
 ### Локальная сборка
 
-Требуется Fedora (`x86_64`) с установленными `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq` и `curl` (плюс `rpmlint`, `cpio`, `createrepo_c`, `zstd`, `shellcheck` и `xorg-x11-server-Xvfb` для полного набора проверок; `rustfmt` и `clippy` используются в CI).
+Требуется Fedora (`x86_64`) с установленными `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq` и `curl` (плюс `rpmlint`, `bsdtar`, `createrepo_c`, `zstd`, `shellcheck` и `xorg-x11-server-Xvfb` для полного набора проверок; `rustfmt` и `clippy` используются в CI).
 
 ```sh
 packaging/scripts/build-rpm.sh build

@@ -268,9 +268,9 @@ jobs:
           set -euo pipefail
           dnf install -y --setopt=install_weak_deps=False \
             binutils \
+            bsdtar \
             cargo \
             clippy \
-            cpio \
             createrepo_c \
             curl \
             desktop-file-utils \

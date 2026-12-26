@@ -1,11 +1,14 @@
 //! Данные Epic Games Launcher: установленные Windows-игры и состояние перехвата Proton.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
 use crate::config::is_valid_app_name;
@@ -22,44 +25,265 @@ pub struct Game {
     pub dir: String,
 }
 
+struct PendingGame {
+    app_name: String,
+    item_id: Option<String>,
+    dir: String,
+}
+
 pub fn data_dir(home: &Path) -> PathBuf {
     home.join(".local/share/com.epicgames.eglv2")
 }
 
+/// Читает строковый ключ JSON с настоящим zero-copy заимствованием неэкранированных ключей
+/// (стандартный `Deserialize for Cow<'_, str>` всегда аллоцирует `String`).
+struct BorrowedKey;
+impl<'de> DeserializeSeed<'de> for BorrowedKey {
+    type Value = Cow<'de, str>;
+    fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Cow<'de, str>;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("object key string")
+            }
+            fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<Self::Value, E> {
+                Ok(Cow::Borrowed(v))
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_owned()))
+            }
+            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v))
+            }
+        }
+        d.deserialize_str(V)
+    }
+}
+
+macro_rules! ignore_non_map {
+    ($val:expr) => {
+        fn visit_bool<E: de::Error>(self, _: bool) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_i64<E: de::Error>(self, _: i64) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_u64<E: de::Error>(self, _: u64) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_f64<E: de::Error>(self, _: f64) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_str<E: de::Error>(self, _: &str) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok($val)
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            while seq.next_element::<IgnoredAny>()?.is_some() {}
+            Ok($val)
+        }
+    };
+}
+
+/// Извлекает `items.<itemId>.item.title` только для нужных `itemId` без построения полного DOM.
+/// Вход ожидается валидной UTF-8 строкой (после `read_to_string_limited`), как и при `from_str`.
+/// Заметка: `IgnoredAny` в `serde_json` не проверяет диапазон `f64` и глубину вложенности
+/// внутри пропускаемых веток, но строгий синтаксис JSON и UTF-8 проверяются.
+fn catalog_titles_from_str(text: &str, needed: &BTreeSet<&str>) -> BTreeMap<String, String> {
+    if needed.is_empty() {
+        return BTreeMap::new();
+    }
+
+    struct OptTitle;
+    impl<'de> DeserializeSeed<'de> for OptTitle {
+        type Value = Option<String>;
+        fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+            struct V;
+            impl<'de> Visitor<'de> for V {
+                type Value = Option<String>;
+                fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    f.write_str("title string or ignored value")
+                }
+                fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                    let trimmed = v.trim();
+                    Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+                }
+                fn visit_bool<E: de::Error>(self, _: bool) -> Result<Self::Value, E> {
+                    Ok(None)
+                }
+                fn visit_i64<E: de::Error>(self, _: i64) -> Result<Self::Value, E> {
+                    Ok(None)
+                }
+                fn visit_u64<E: de::Error>(self, _: u64) -> Result<Self::Value, E> {
+                    Ok(None)
+                }
+                fn visit_f64<E: de::Error>(self, _: f64) -> Result<Self::Value, E> {
+                    Ok(None)
+                }
+                fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+                    Ok(None)
+                }
+                fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+                    Ok(None)
+                }
+                fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                    while seq.next_element::<IgnoredAny>()?.is_some() {}
+                    Ok(None)
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                    while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                    Ok(None)
+                }
+            }
+            d.deserialize_any(V)
+        }
+    }
+
+    struct OptItemObj;
+    impl<'de> DeserializeSeed<'de> for OptItemObj {
+        type Value = Option<String>;
+        fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+            struct V;
+            impl<'de> Visitor<'de> for V {
+                type Value = Option<String>;
+                fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    f.write_str("item object or ignored value")
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                    let mut title = None;
+                    while let Some(key) = map.next_key_seed(BorrowedKey)? {
+                        if key.as_ref() == "title" {
+                            title = map.next_value_seed(OptTitle)?;
+                        } else {
+                            let _: IgnoredAny = map.next_value()?;
+                        }
+                    }
+                    Ok(title)
+                }
+                ignore_non_map!(None);
+            }
+            d.deserialize_any(V)
+        }
+    }
+
+    struct OptEntry;
+    impl<'de> DeserializeSeed<'de> for OptEntry {
+        type Value = Option<String>;
+        fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+            struct V;
+            impl<'de> Visitor<'de> for V {
+                type Value = Option<String>;
+                fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    f.write_str("catalog entry or ignored value")
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                    let mut title = None;
+                    while let Some(key) = map.next_key_seed(BorrowedKey)? {
+                        if key.as_ref() == "item" {
+                            title = map.next_value_seed(OptItemObj)?;
+                        } else {
+                            let _: IgnoredAny = map.next_value()?;
+                        }
+                    }
+                    Ok(title)
+                }
+                ignore_non_map!(None);
+            }
+            d.deserialize_any(V)
+        }
+    }
+
+    struct ItemsSeed<'a>(&'a BTreeSet<&'a str>);
+    impl<'de> DeserializeSeed<'de> for ItemsSeed<'_> {
+        type Value = BTreeMap<String, String>;
+        fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+            struct V<'a>(&'a BTreeSet<&'a str>);
+            impl<'de> Visitor<'de> for V<'_> {
+                type Value = BTreeMap<String, String>;
+                fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    f.write_str("items object or ignored value")
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                    let mut out = BTreeMap::new();
+                    while let Some(id) = map.next_key_seed(BorrowedKey)? {
+                        if self.0.contains(id.as_ref()) {
+                            match map.next_value_seed(OptEntry)? {
+                                Some(title) => {
+                                    out.insert(id.into_owned(), title);
+                                }
+                                None => {
+                                    out.remove(id.as_ref());
+                                }
+                            }
+                        } else {
+                            let _: IgnoredAny = map.next_value()?;
+                        }
+                    }
+                    Ok(out)
+                }
+                ignore_non_map!(BTreeMap::new());
+            }
+            d.deserialize_any(V(self.0))
+        }
+    }
+
+    struct RootSeed<'a>(&'a BTreeSet<&'a str>);
+    impl<'de> DeserializeSeed<'de> for RootSeed<'_> {
+        type Value = BTreeMap<String, String>;
+        fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+            struct V<'a>(&'a BTreeSet<&'a str>);
+            impl<'de> Visitor<'de> for V<'_> {
+                type Value = BTreeMap<String, String>;
+                fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    f.write_str("catalog root object")
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                    let mut titles = BTreeMap::new();
+                    while let Some(key) = map.next_key_seed(BorrowedKey)? {
+                        if key.as_ref() == "items" {
+                            titles = map.next_value_seed(ItemsSeed(self.0))?;
+                        } else {
+                            let _: IgnoredAny = map.next_value()?;
+                        }
+                    }
+                    Ok(titles)
+                }
+            }
+            d.deserialize_map(V(self.0))
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_str(text);
+    let Ok(titles) = RootSeed(needed).deserialize(&mut de) else {
+        return BTreeMap::new();
+    };
+    if de.end().is_err() {
+        return BTreeMap::new();
+    }
+    titles
+}
+
 /// Названия из кэша каталога: items.<itemId>.item.title.
-fn catalog_titles(data_dir: &Path) -> BTreeMap<String, String> {
+fn catalog_titles(data_dir: &Path, needed: &BTreeSet<&str>) -> BTreeMap<String, String> {
+    if needed.is_empty() {
+        return BTreeMap::new();
+    }
     let Ok(text) = read_to_string_limited(
         &data_dir.join("cache/prod/catalog-cache.json"),
         MAX_CATALOG_BYTES,
     ) else {
         return BTreeMap::new();
     };
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text) else {
-        return BTreeMap::new();
-    };
-    let Some(Value::Object(items)) = root.get("items") else {
-        return BTreeMap::new();
-    };
-    items
-        .iter()
-        .filter_map(|(item_id, entry)| {
-            let title = entry.get("item")?.get("title")?.as_str()?.trim();
-            (!title.is_empty()).then(|| (item_id.clone(), title.to_owned()))
-        })
-        .collect()
+    catalog_titles_from_str(&text, needed)
 }
 
-/// Установленные Windows-игры из installations.jsonl (последняя запись на installationId,
-/// с приоритетом `(complete == true, seq)` на одинаковый artifactId).
-#[cfg(test)]
-pub fn parse_installations(text: &str, titles: &BTreeMap<String, String>) -> Vec<Game> {
-    parse_installations_lines(text.lines(), titles)
-}
-
-fn parse_installations_lines<'a>(
-    lines: impl Iterator<Item = &'a str>,
-    titles: &BTreeMap<String, String>,
-) -> Vec<Game> {
+fn collect_pending_games<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<PendingGame> {
     let mut latest: BTreeMap<String, (usize, Option<Value>)> = BTreeMap::new();
     for (seq, line) in lines.enumerate() {
         let Ok(record) = serde_json::from_str::<Value>(line) else {
@@ -72,7 +296,7 @@ fn parse_installations_lines<'a>(
         latest.insert(id.to_owned(), (seq, (!deleted).then_some(record)));
     }
 
-    let mut games: BTreeMap<String, (bool, usize, Game)> = BTreeMap::new();
+    let mut games: BTreeMap<String, (bool, usize, PendingGame)> = BTreeMap::new();
     for (seq, maybe_record) in latest.into_values() {
         let Some(record) = maybe_record else {
             continue;
@@ -92,29 +316,18 @@ fn parse_installations_lines<'a>(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        let title = record
+        let item_id = record
             .get("itemId")
             .and_then(Value::as_str)
-            .and_then(|item_id| titles.get(item_id))
-            .map(|title| title.trim())
-            .filter(|title| !title.is_empty())
-            .map(str::to_owned)
-            .or_else(|| {
-                Path::new(&dir)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .map(str::trim)
-                    .filter(|name| !name.is_empty())
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| app_name.to_owned());
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
 
         let candidate = (
             complete,
             seq,
-            Game {
+            PendingGame {
                 app_name: app_name.to_owned(),
-                title,
+                item_id,
                 dir,
             },
         );
@@ -126,9 +339,45 @@ fn parse_installations_lines<'a>(
             }
         }
     }
-    let mut games: Vec<Game> = games.into_values().map(|(_, _, game)| game).collect();
+    games.into_values().map(|(_, _, game)| game).collect()
+}
+
+fn resolve_games(pending: Vec<PendingGame>, titles: &BTreeMap<String, String>) -> Vec<Game> {
+    let mut games: Vec<Game> = pending
+        .into_iter()
+        .map(|game| {
+            let title = game
+                .item_id
+                .as_deref()
+                .and_then(|item_id| titles.get(item_id))
+                .map(|title| title.trim())
+                .filter(|title| !title.is_empty())
+                .map(str::to_owned)
+                .or_else(|| {
+                    Path::new(&game.dir)
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .map(str::trim)
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| game.app_name.clone());
+            Game {
+                app_name: game.app_name,
+                title,
+                dir: game.dir,
+            }
+        })
+        .collect();
     games.sort_by_cached_key(|game| (game.title.to_lowercase(), game.app_name.clone()));
     games
+}
+
+/// Установленные Windows-игры из installations.jsonl (последняя запись на installationId,
+/// с приоритетом `(complete == true, seq)` на одинаковый artifactId).
+#[cfg(test)]
+pub fn parse_installations(text: &str, titles: &BTreeMap<String, String>) -> Vec<Game> {
+    resolve_games(collect_pending_games(text.lines()), titles)
 }
 
 fn read_installations_limited(path: &Path, max_bytes: u64) -> Option<Vec<String>> {
@@ -185,8 +434,16 @@ pub fn installed_games(home: &Path) -> Vec<Game> {
     if valid_lines.is_empty() {
         return Vec::new();
     }
-    let titles = catalog_titles(&data_dir);
-    parse_installations_lines(valid_lines.iter().map(String::as_str), &titles)
+    let pending = collect_pending_games(valid_lines.iter().map(String::as_str));
+    if pending.is_empty() {
+        return Vec::new();
+    }
+    let needed: BTreeSet<&str> = pending
+        .iter()
+        .filter_map(|game| game.item_id.as_deref())
+        .collect();
+    let titles = catalog_titles(&data_dir, &needed);
+    resolve_games(pending, &titles)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,7 +619,7 @@ not json
     }
 
     #[test]
-    fn installed_games_falls_back_on_corrupt_catalog_cache() {
+    fn installed_games_falls_back_on_corrupt_or_non_utf8_catalog_cache() {
         let home = TempDir::new("corrupt-catalog");
         let dd = data_dir(home.path());
         fs::create_dir_all(dd.join("cache/prod")).unwrap();
@@ -382,6 +639,96 @@ not json
         let games = installed_games(home.path());
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].title, "FallbackTitle");
+
+        // Невалидный UTF-8 даже в пропускаемом поле отклоняется целиком (как read_to_string).
+        fs::write(
+            dd.join("cache/prod/catalog-cache.json"),
+            b"{\"items\":{\"id1\":{\"item\":{\"title\":\"Ok\"}},\"skip\":\"\xff\"}}",
+        )
+        .unwrap();
+        let games = installed_games(home.path());
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].title, "FallbackTitle");
+    }
+
+    #[test]
+    fn installed_games_skips_catalog_when_no_needed_item_ids() {
+        let home = TempDir::new("skip-catalog");
+        let dd = data_dir(home.path());
+        fs::create_dir_all(dd.join("cache/prod")).unwrap();
+        fs::write(dd.join("cache/prod/catalog-cache.json"), b"\xff\xfe").unwrap();
+        fs::write(
+            dd.join("installations.jsonl"),
+            concat!(
+                "{\"installationId\":\"1\",\"complete\":true,\"dir\":\"/g/A\",\"platform\":\"Windows\",\"itemId\":\"id1\",\"artifactId\":\"app1\"}\n",
+                "{\"installationId\":\"1\",\"deleted\":true}\n",
+                "{\"installationId\":\"2\",\"complete\":true,\"dir\":\"/g/L\",\"platform\":\"Linux\",\"itemId\":\"id2\",\"artifactId\":\"app2\"}\n",
+            ),
+        )
+        .unwrap();
+        assert!(installed_games(home.path()).is_empty());
+
+        // Активная игра без itemId / с пустым itemId также не открывает catalog-cache.json.
+        fs::write(
+            dd.join("installations.jsonl"),
+            concat!(
+                "{\"installationId\":\"3\",\"complete\":true,\"dir\":\"/g/NoId\",\"platform\":\"Windows\",\"artifactId\":\"app3\"}\n",
+                "{\"installationId\":\"4\",\"complete\":true,\"dir\":\"/g/EmptyId\",\"platform\":\"Windows\",\"itemId\":\"\",\"artifactId\":\"app4\"}\n",
+            ),
+        )
+        .unwrap();
+        let games = installed_games(home.path());
+        assert_eq!(games.len(), 2);
+        assert_eq!(games[0].title, "EmptyId");
+        assert_eq!(games[1].title, "NoId");
+    }
+
+    #[test]
+    fn catalog_titles_from_str_handles_duplicates_escapes_and_invalid_shapes() {
+        let json = r#"{
+            "other": [1, {"nested": true}],
+            "items": {
+                "skip": {"item": {"title": "Ignored Game", "meta": [1, 2, {"k": "v"}]}},
+                "bad_entry": "not-an-object",
+                "bad_item": {"item": [1, 2, 3]},
+                "bad_title": {"item": {"title": 42}},
+                "blank": {"item": {"title": "   "}},
+                "overwritten": {"item": {"title": "First Valid"}},
+                "overwritten": {"item": {"title": "   "}},
+                "dup_valid": {"item": {"title": "Old"}},
+                "dup_valid": {"item": {"title": "New"}},
+                "good": {"extra": null, "item": {"desc": "long", "title": "  Good Title  "}},
+                "esc\"id": {"\u0069tem": {"\u0074itle": "Escaped Key"}}
+            }
+        }"#;
+        let needed: BTreeSet<&str> = [
+            "bad_entry",
+            "bad_item",
+            "bad_title",
+            "blank",
+            "overwritten",
+            "dup_valid",
+            "good",
+            "esc\"id",
+        ]
+        .into_iter()
+        .collect();
+        let titles = catalog_titles_from_str(json, &needed);
+        assert_eq!(titles.len(), 3);
+        assert_eq!(titles["good"], "Good Title");
+        assert_eq!(titles["dup_valid"], "New");
+        assert_eq!(titles["esc\"id"], "Escaped Key");
+
+        // Дубликат ключа "items" перезаписывает предыдущую карту (как Value::Object).
+        let dup_items = r#"{"items":{"good":{"item":{"title":"Old"}}},"items":{}}"#;
+        assert!(catalog_titles_from_str(dup_items, &needed).is_empty());
+
+        assert!(catalog_titles_from_str("[]", &needed).is_empty());
+        assert!(catalog_titles_from_str("null", &needed).is_empty());
+        assert!(catalog_titles_from_str(r#"{"items":[]}"#, &needed).is_empty());
+        assert!(catalog_titles_from_str("{not-json", &needed).is_empty());
+        let trailing = r#"{"items":{"good":{"item":{"title":"Ok"}}}} trailing"#;
+        assert!(catalog_titles_from_str(trailing, &needed).is_empty());
     }
 
     #[test]
