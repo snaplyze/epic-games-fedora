@@ -218,7 +218,6 @@ fi
 %{_prefix}/lib/libEOSSDK-Linux-Shipping.so
 %{_prefix}/lib/%{appname}/
 %{_libexecdir}/epic-games-fedora/
-%{_libdir}/epic-games-fedora/
 %{_unitdir}/epic-games-fedora-update.service
 %{_unitdir}/epic-games-fedora-update.timer
 %{_userunitdir}/epic-games-fedora-proton-hook.path
