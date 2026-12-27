@@ -73,7 +73,7 @@ sudo dnf install epic-games-launcher
 | **Automatic updates** | Updates arrive through regular `dnf upgrade` (and GNOME Software / KDE Discover), plus a hardened hourly `systemd` timer that verifies signatures before upgrading. |
 | **Per-game Proton chooser** | Native GTK 4 / libadwaita window (`epic-games-proton`) to set a default Proton or per-game overrides across Epic's GE-Proton, DW-Proton, Proton-CachyOS, Steam Proton (native & Flatpak), and `compatibilitytools.d`. |
 | **Protonfixes (`UMU_ID`)** | Passes `UMU_ID` and `STORE=egs` (parsed from the selected Proton's `umu-database.csv` via RFC 4180) so game-specific protonfixes apply automatically. |
-| **Safe fallback & i18n** | Removing a third-party Proton or uninstalling this package cleanly falls back to Epic's own Proton (`proton.epic`). UI, tray menu, and notifications automatically follow the system locale (English / Russian). |
+| **Safe fallback & i18n** | Removing a third-party Proton or uninstalling this package cleanly falls back to Epic's own Proton (`proton.epic`). UI and notifications automatically follow the system locale (English / Russian). |
 
 ---
 
@@ -91,9 +91,9 @@ Open **Epic Games: Proton selection** in any of three ways:
 
 | Entry point | How to open |
 | --- | --- |
-| **Tray menu** | Click **Choose Proton for games** (first entry in the Epic Games Launcher tray icon). |
 | **Application menu** | Right-click **Epic Games Launcher** and select **Choose Proton** (no duplicate launcher icon — `NoDisplay=true`). |
 | **First-launch notification** | Click **Choose Proton** in the desktop notification shown the first time each Windows game starts (suppressed once you pick a Proton for that game). |
+| **Terminal** | Run `epic-games-proton` (add `--list` to print detected builds and games). |
 
 Inside the window:
 
@@ -104,23 +104,21 @@ Inside the window:
 Proton selection activates automatically once Epic has downloaded its own Proton runtime (starting any Windows game once is enough).
 
 > [!TIP]
-> The tray menu item is injected when Epic is launched from the app menu or via a `com.epicgames.launcher://` URI. If you enable Epic's built-in "Run on startup" option, Epic starts directly without the tray wrapper; in that case open the chooser via right-click → **Choose Proton** in the app menu (which also reconnects the hook if Epic updates its Proton runtime in place).
+> Opening the chooser also reconnects the hook if Epic has replaced its Proton runtime in place.
 
 <details>
-<summary>Architecture: how Proton routing and tray integration work</summary>
+<summary>Architecture: how Proton routing works</summary>
 
 ```mermaid
 flowchart LR
   Menu["App menu / URI"] --> Launch["epic-games-launch"]
-  Launch -->|"LD_LIBRARY_PATH += tray shim"| EGL["EpicGamesLauncher (unmodified)"]
-  EGL -->|"tray menu"| Shim["libayatana-appindicator3.so.1 shim"]
-  Shim -->|"forwards via absolute DT_NEEDED"| SysTray["/usr/lib64/libayatana-appindicator3.so.1"]
-  Shim -->|"Choose Proton"| GUI["epic-games-proton (GTK 4 / libadwaita)"]
+  Launch --> EGL["EpicGamesLauncher (unmodified)"]
+  Menu -->|"Choose Proton"| GUI["epic-games-proton (GTK 4 / libadwaita)"]
   GUI <-->|"atomic save"| Conf["proton.conf"]
   EGL -->|"game start"| Stub["compat/runtime/.../proton (stub)"]
   Stub --> Router["epic-games-proton-router"]
   Router -->|"reads"| Conf
-  Router -->|"strips tray dir from LD_LIBRARY_PATH"| Selected["Chosen Proton (+ UMU_ID / STORE=egs)"]
+  Router --> Selected["Chosen Proton (+ UMU_ID / STORE=egs)"]
   Stub -.->|"fallback if removed / error"| Orig["proton.epic (Epic runtime)"]
 ```
 
@@ -128,7 +126,6 @@ flowchart LR
 - **Configuration & logs:**
   - Config: `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf`
   - Launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (rotates to `proton.log.1` at ≥256 KiB)
-- **Tray library shim (`/usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1`):** built with its own `SONAME` (`libepic-games-fedora-tray.so`) and an absolute `DT_NEEDED` pointing to `/usr/lib64/libayatana-appindicator3.so.1` to prevent `dlopen` recursion. It injects the menu entry only into `EpicGamesLauncher`, and the tray directory is stripped from `LD_LIBRARY_PATH` before launching games or `epic-games-proton`.
 
 </details>
 
@@ -206,7 +203,7 @@ Your games and Epic settings in `~/.local/share/com.epicgames.eglv2`, as well as
 
 ### Local build
 
-Requires Fedora (`x86_64`) with `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq`, and `curl` (plus `rpmlint`, `bsdtar`, `createrepo_c`, `zstd`, `shellcheck`, and `xorg-x11-server-Xvfb` for full verification; `rustfmt` and `clippy` are used in CI).
+Requires Fedora (`x86_64`) with `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk4-devel`, `libadwaita-devel`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq`, and `curl` (plus `rpmlint`, `bsdtar`, `createrepo_c`, `zstd`, and `shellcheck` for full verification; `rustfmt` and `clippy` are used in CI).
 
 ```sh
 packaging/scripts/build-rpm.sh build
@@ -219,8 +216,7 @@ Run the remaining verification and lint checks locally:
 ```sh
 packaging/scripts/verify-package.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
 tests/dnf-repo-test.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
-tests/tray-shim-check.sh
-shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update packaging/scripts/*.sh tests/*.sh tray/build.sh
+shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update packaging/scripts/*.sh tests/*.sh
 shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 ```
 
@@ -246,5 +242,5 @@ Tasks, hypotheses, and release planning are tracked exclusively in [GitHub Issue
 
 This project is an unofficial community package maintained by [snaplyze](https://github.com/snaplyze) and is **not** affiliated with or endorsed by Epic Games, Inc.
 
-- Packaging scripts, systemd units, tray shim (`tray/epic-games-tray.c`), static portal (`site/`, excluding the embedded Epic Games logo), and `epic-games-proton` are licensed under the **MIT License** — see [LICENSE](LICENSE).
+- Packaging scripts, systemd units, static portal (`site/`, excluding the embedded Epic Games logo), and `epic-games-proton` are licensed under the **MIT License** — see [LICENSE](LICENSE).
 - `EpicGamesLauncher`, `libEOSSDK-Linux-Shipping.so`, and the official Epic Games logo artwork (used in `site/assets/favicon.svg` and `docs/assets/hero-*.png`) remain proprietary software and trademarks of Epic Games, Inc.

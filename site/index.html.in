@@ -209,22 +209,22 @@ sudo dnf install \
             <li class="entry-item">
               <span class="entry-num" aria-hidden="true">01</span>
               <div>
-                <h3 class="entry-title" data-i18n="entry1Title">Tray menu</h3>
-                <p class="entry-desc" data-i18n="entry1Desc">Click "Choose Proton for games" directly in the Epic Games Launcher tray icon.</p>
+                <h3 class="entry-title" data-i18n="entry1Title">Application menu action</h3>
+                <p class="entry-desc" data-i18n="entry1Desc">Right-click Epic Games Launcher in your desktop menu and pick "Choose Proton" — zero duplicate icons.</p>
               </div>
             </li>
             <li class="entry-item">
               <span class="entry-num" aria-hidden="true">02</span>
               <div>
-                <h3 class="entry-title" data-i18n="entry2Title">Application menu action</h3>
-                <p class="entry-desc" data-i18n="entry2Desc">Right-click Epic Games Launcher in your desktop menu and pick "Choose Proton" — zero duplicate icons.</p>
+                <h3 class="entry-title" data-i18n="entry2Title">First-launch notification</h3>
+                <p class="entry-desc" data-i18n="entry2Desc">Get a one-time desktop notification when launching a new Windows game, with a direct shortcut to pick Proton.</p>
               </div>
             </li>
             <li class="entry-item">
               <span class="entry-num" aria-hidden="true">03</span>
               <div>
-                <h3 class="entry-title" data-i18n="entry3Title">First-launch notification</h3>
-                <p class="entry-desc" data-i18n="entry3Desc">Get a one-time desktop notification when launching a new Windows game, with a direct shortcut to pick Proton.</p>
+                <h3 class="entry-title" data-i18n="entry3Title">Terminal command</h3>
+                <p class="entry-desc" data-i18n="entry3Desc">Run "epic-games-proton" from any terminal, or "epic-games-proton --list" to print detected builds and games.</p>
               </div>
             </li>
           </ol>
@@ -424,7 +424,7 @@ sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo</code></pre>
   <footer class="footer">
     <div class="container footer-inner">
       <p class="footer-disclaimer" data-i18n="disclaimer">
-        Unofficial community package maintained by snaplyze; not affiliated with or endorsed by Epic Games, Inc. Packaging scripts, tray shim, static portal (site/, excluding the embedded Epic Games logo), and epic-games-proton are MIT-licensed; EpicGamesLauncher, EOS SDK, and the official Epic Games logo remain proprietary software and trademarks of Epic Games, Inc.
+        Unofficial community package maintained by snaplyze; not affiliated with or endorsed by Epic Games, Inc. Packaging scripts, static portal (site/, excluding the embedded Epic Games logo), and epic-games-proton are MIT-licensed; EpicGamesLauncher, EOS SDK, and the official Epic Games logo remain proprietary software and trademarks of Epic Games, Inc.
       </p>
       <ul class="footer-links">
         <li><a href="https://github.com/@REPO@" data-i18n="footerRepo">Repository</a></li>

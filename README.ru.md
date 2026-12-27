@@ -73,7 +73,7 @@ sudo dnf install epic-games-launcher
 | **Автоматические обновления** | Обновления приходят через обычный `dnf upgrade` (а также GNOME Software / KDE Discover) и через изолированный почасовой `systemd`-таймер, который проверяет подписи перед установкой. |
 | **Выбор Proton для каждой игры** | Нативное окно на GTK 4 / libadwaita (`epic-games-proton`) для выбора Proton по умолчанию или переопределения под конкретную игру: GE-Proton от Epic, DW-Proton, Proton-CachyOS, Steam Proton (нативный и Flatpak) и `compatibilitytools.d`. |
 | **Protonfixes (`UMU_ID`)** | Автоматически передаёт `UMU_ID` и `STORE=egs` (из `umu-database.csv` выбранного Proton по RFC 4180), чтобы применялись игровые исправления `protonfixes`. |
-| **Безопасный откат и локализация** | Удаление стороннего Proton или самого пакета безболезненно откатывает запуск на оригинальный Proton от Epic (`proton.epic`). Интерфейс, пункт трея и уведомления автоматически следуют системной локали (русский / английский). |
+| **Безопасный откат и локализация** | Удаление стороннего Proton или самого пакета безболезненно откатывает запуск на оригинальный Proton от Epic (`proton.epic`). Интерфейс и уведомления автоматически следуют системной локали (русский / английский). |
 
 ---
 
@@ -91,9 +91,9 @@ sudo dnf install epic-games-launcher
 
 | Способ | Как открыть |
 | --- | --- |
-| **Меню в трее** | Нажмите **«Выбрать Proton для игр»** (первый пункт в контекстном меню иконки Epic Games Launcher). |
 | **Меню приложений** | Нажмите правой кнопкой на ярлык **Epic Games Launcher** и выберите **«Выбрать Proton»** (без дубля ярлыка — `NoDisplay=true`). |
 | **Уведомление при первом запуске** | Нажмите **«Выбрать Proton»** в системном уведомлении при первом старте новой Windows-игры (после выбора Proton для игры больше не показывается). |
+| **Терминал** | Выполните `epic-games-proton` (с `--list` — вывод найденных сборок и игр). |
 
 Внутри окна:
 
@@ -104,23 +104,21 @@ sudo dnf install epic-games-launcher
 Выбор Proton активируется автоматически, как только Epic скачает свой Proton runtime (достаточно один раз запустить любую Windows-игру).
 
 > [!TIP]
-> Пункт меню в трее добавляется при запуске Epic из меню приложений или по URI `com.epicgames.launcher://`. Если включить встроенный автозапуск внутри самого Epic, лаунчер стартует напрямую без обёртки трея; в этом случае окно выбора Proton можно открыть через правый клик по ярлыку в меню приложений → **«Выбрать Proton»** (это также переподключит хук после in-place обновления runtime со стороны Epic).
+> Открытие окна выбора также переподключает хук, если Epic заменил свой Proton runtime на месте.
 
 <details>
-<summary>Архитектура: как устроены маршрутизация Proton и интеграция в трей</summary>
+<summary>Архитектура: как устроена маршрутизация Proton</summary>
 
 ```mermaid
 flowchart LR
   Menu["Меню / URI"] --> Launch["epic-games-launch"]
-  Launch -->|"LD_LIBRARY_PATH += трей"| EGL["EpicGamesLauncher (оригинал)"]
-  EGL -->|"меню трея"| Shim["libayatana-appindicator3.so.1 shim"]
-  Shim -->|"прокси через абсолютный DT_NEEDED"| SysTray["/usr/lib64/libayatana-appindicator3.so.1"]
-  Shim -->|"Выбрать Proton"| GUI["epic-games-proton (GTK 4 / libadwaita)"]
+  Launch --> EGL["EpicGamesLauncher (оригинал)"]
+  Menu -->|"Выбрать Proton"| GUI["epic-games-proton (GTK 4 / libadwaita)"]
   GUI <-->|"атомарная запись"| Conf["proton.conf"]
   EGL -->|"запуск игры"| Stub["compat/runtime/.../proton (заглушка)"]
   Stub --> Router["epic-games-proton-router"]
   Router -->|"читает"| Conf
-  Router -->|"убирает каталог трея из LD_LIBRARY_PATH"| Selected["Выбранный Proton (+ UMU_ID / STORE=egs)"]
+  Router --> Selected["Выбранный Proton (+ UMU_ID / STORE=egs)"]
   Stub -.->|"откат при ошибке / удалении"| Orig["proton.epic (оригинал Epic)"]
 ```
 
@@ -128,7 +126,6 @@ flowchart LR
 - **Конфигурация и журнал:**
   - Конфиг: `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf`
   - Лог запусков: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (ротация в `proton.log.1` при размере ≥256 КиБ)
-- **Подменная библиотека трея (`/usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1`):** собрана с собственным `SONAME` (`libepic-games-fedora-tray.so`) и абсолютным `DT_NEEDED` на `/usr/lib64/libayatana-appindicator3.so.1` во избежание рекурсии `dlopen`. Пункт меню добавляется только процессу `EpicGamesLauncher`, а каталог трея вырезается из `LD_LIBRARY_PATH` перед запуском игр и `epic-games-proton`.
 
 </details>
 
@@ -206,7 +203,7 @@ sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
 
 ### Локальная сборка
 
-Требуется Fedora (`x86_64`) с установленными `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk3-devel`, `gtk4-devel`, `libadwaita-devel`, `libayatana-appindicator-gtk3`, `patchelf`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq` и `curl` (плюс `rpmlint`, `bsdtar`, `createrepo_c`, `zstd`, `shellcheck` и `xorg-x11-server-Xvfb` для полного набора проверок; `rustfmt` и `clippy` используются в CI).
+Требуется Fedora (`x86_64`) с установленными `rpm-build`, `rpm` (`/usr/bin/rpmkeys`), `util-linux` (`/usr/bin/flock`), `systemd-rpm-macros`, `squashfs-tools`, `binutils`, `cargo`, `rust`, `gcc`, `gawk`, `grep`, `findutils`, `gnupg2`, `gtk4-devel`, `libadwaita-devel`, `pkgconf-pkg-config`, `desktop-file-utils`, `git`, `tar`, `xz`, `jq` и `curl` (плюс `rpmlint`, `bsdtar`, `createrepo_c`, `zstd` и `shellcheck` для полного набора проверок; `rustfmt` и `clippy` используются в CI).
 
 ```sh
 packaging/scripts/build-rpm.sh build
@@ -219,8 +216,7 @@ packaging/scripts/build-rpm.sh build
 ```sh
 packaging/scripts/verify-package.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
 tests/dnf-repo-test.sh build/RPMS/x86_64/epic-games-launcher-*.rpm
-tests/tray-shim-check.sh
-shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update packaging/scripts/*.sh tests/*.sh tray/build.sh
+shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update packaging/scripts/*.sh tests/*.sh
 shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 ```
 
@@ -246,5 +242,5 @@ shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 
 Проект является неофициальным пакетом сообщества, поддерживаемым [snaplyze](https://github.com/snaplyze), и **не связан** с Epic Games, Inc.
 
-- Скрипты упаковки, systemd-юниты, подменная библиотека трея (`tray/epic-games-tray.c`), статическая страница (`site/`, за исключением встроенного логотипа Epic Games) и `epic-games-proton` распространяются под лицензией **MIT** — см. [LICENSE](LICENSE).
+- Скрипты упаковки, systemd-юниты, статическая страница (`site/`, за исключением встроенного логотипа Epic Games) и `epic-games-proton` распространяются под лицензией **MIT** — см. [LICENSE](LICENSE).
 - `EpicGamesLauncher`, `libEOSSDK-Linux-Shipping.so` и официальный логотип Epic Games (в `site/assets/favicon.svg` и `docs/assets/hero-*.png`) остаются проприетарным ПО и товарными знаками Epic Games, Inc.

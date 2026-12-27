@@ -126,7 +126,7 @@ jobs:
           set -euo pipefail
           shellcheck --version
           shellcheck -s bash libexec/epic-games-proton-hook libexec/epic-games-update \
-            packaging/scripts/*.sh tests/*.sh tray/build.sh
+            packaging/scripts/*.sh tests/*.sh
           shellcheck -s sh libexec/epic-games-proton-router libexec/epic-games-launch
 
       - name: Install fast-check tools
@@ -279,12 +279,9 @@ jobs:
             gcc \
             git \
             gnupg2 \
-            gtk3-devel \
             gtk4-devel \
             jq \
             libadwaita-devel \
-            libayatana-appindicator-gtk3 \
-            patchelf \
             rpm-build \
             rpmlint \
             rust \
@@ -293,7 +290,6 @@ jobs:
             squashfs-tools \
             systemd-rpm-macros \
             tar \
-            xorg-x11-server-Xvfb \
             xz \
             zstd
 
@@ -301,11 +297,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Test tray shim
-        run: |
-          set -euo pipefail
-          xvfb-run -a tests/tray-shim-check.sh
 
       - name: Cache Cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -437,8 +428,7 @@ jobs:
           for elf in \
             /usr/bin/EpicGamesLauncher \
             /usr/bin/epic-games-proton \
-            /usr/lib/libEOSSDK-Linux-Shipping.so \
-            /usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1; do
+            /usr/lib/libEOSSDK-Linux-Shipping.so; do
             echo "=== ldd $elf ==="
             ldd "$elf" | tee /tmp/ldd.txt
             if grep -q 'not found' /tmp/ldd.txt; then

@@ -12,5 +12,5 @@ Terminal=false
 Categories=Game;
 Keywords=proton;wine;epic;
 StartupNotify=true
-# Открывается из трея Epic, правым кликом по ярлыку Epic и из уведомления.
+# Открывается правым кликом по ярлыку Epic, из уведомления и командой epic-games-proton.
 NoDisplay=true

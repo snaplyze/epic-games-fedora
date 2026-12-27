@@ -147,15 +147,13 @@ printf 'default=/nonexistent/proton\n' >"$conf"
 check "пропавший Proton: откат на Epic" "epic-ge|waitforexitandrun C:\\game.exe -arg||" "$(run_game)"
 check "откат записан в лог" "yes" "$(grep -q '/nonexistent/proton/proton not found' "$XDG_STATE_HOME/epic-games-fedora/proton.log" && echo yes)"
 
-# AUD-11: роутер вырезает строго каталог трея из LD_LIBRARY_PATH, сохраняя остальные пути.
+# Пользовательский LD_LIBRARY_PATH доходит до Proton без изменений.
 printf 'default=%s\n' "$dw" >"$conf"
-LD_LIBRARY_PATH="/usr/lib64/epic-games-fedora/tray:/opt/user/lib" run_game >/dev/null
-check "в стороннем Proton убран только каталог трея" "/opt/user/lib" "$(cat "$work/proton.ld")"
-LD_LIBRARY_PATH="/usr/lib64/epic-games-fedora/tray" run_game >/dev/null
-check "в стороннем Proton одиночный каталог трея снят полностью" "UNSET" "$(cat "$work/proton.ld")"
+LD_LIBRARY_PATH="/opt/pre space:/opt/glob*" run_game >/dev/null
+check "LD_LIBRARY_PATH передан стороннему Proton без изменений" "/opt/pre space:/opt/glob*" "$(cat "$work/proton.ld")"
 rm -f "$conf"
-LD_LIBRARY_PATH="/opt/pre space:/usr/lib64/epic-games-fedora/tray//:/opt/glob*" run_game >/dev/null
-check "в Proton от Epic убран только каталог трея с // при пробеле и *" "/opt/pre space:/opt/glob*" "$(cat "$work/proton.ld")"
+LD_LIBRARY_PATH="/opt/pre space:/opt/glob*" run_game >/dev/null
+check "LD_LIBRARY_PATH передан Proton от Epic без изменений" "/opt/pre space:/opt/glob*" "$(cat "$work/proton.ld")"
 
 # Epic заново распаковал Proton поверх заглушки.
 fake_proton "$runtime_root/GE-Proton10-34" epic-ge-new
@@ -194,10 +192,10 @@ export WAYLAND_DISPLAY=test-display
 export STEAM_COMPAT_INSTALL_PATH=/games/ZenlessZoneZero
 rm -f "$conf" "$work/notify.log" "$work/opened"
 rm -rf "$XDG_STATE_HOME/epic-games-fedora/hint-shown"
-FAKE_SETSID_REAL=1 LD_LIBRARY_PATH="/usr/lib64/epic-games-fedora/tray:/opt/keep" run_game >/dev/null
+FAKE_SETSID_REAL=1 LD_LIBRARY_PATH="/opt/keep" run_game >/dev/null
 wait_for_file "$work/opened" || true
 check "подсказка при первом запуске (реальный setsid)" "ZenlessZoneZero is running on Epic's GE-Proton" "$(cat "$work/notify.log" 2>/dev/null)"
-check "кнопка в подсказке открывает окно без флага рекурсии и без каталога трея" "unset|/opt/keep" "$(cat "$work/opened" 2>/dev/null)"
+check "кнопка в подсказке открывает окно без флага рекурсии" "unset|/opt/keep" "$(cat "$work/opened" 2>/dev/null)"
 
 # Негативные проверки подсказки выполняются с синхронным setsid без sleep.
 rm -f "$work/notify.log"
