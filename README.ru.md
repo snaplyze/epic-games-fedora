@@ -122,7 +122,8 @@ flowchart LR
   Stub -.->|"откат при ошибке / удалении"| Orig["proton.epic (оригинал Epic)"]
 ```
 
-- **Хук Proton (`epic-games-proton-hook`):** отслеживает `~/.local/share/com.epicgames.eglv2/compat/runtime/` через `epic-games-fedora-proton-hook.path`, атомарно сохраняет оригинальный скрипт запуска Epic как `proton.epic` и устанавливает лёгкую заглушку, вызывающую `epic-games-proton-router`. При удалении пакета или исчезновении выбранного Proton заглушка откатывается напрямую на `proton.epic`.
+- **Хук Proton (`epic-games-proton-hook`):** отслеживает `${XDG_DATA_HOME:-~/.local/share}/com.epicgames.eglv2/compat/runtime/` через `epic-games-fedora-proton-hook.path`, атомарно сохраняет оригинальный скрипт запуска Epic как `proton.epic` и устанавливает лёгкую заглушку, вызывающую `epic-games-proton-router`. При удалении пакета или исчезновении выбранного Proton заглушка откатывается напрямую на `proton.epic`.
+- **Свой `XDG_DATA_HOME`:** хук, обёртка запуска и окно выбора следуют ему так же, как Epic. Автоматическое отслеживание учитывает его, только если с этой переменной запущен сам менеджер systemd пользователя (drop-in для `user@.service`; `environment.d` недостаточно). Иначе новый runtime подключится при следующем запуске Epic из меню приложений или при открытии окна выбора.
 - **Конфигурация и журнал:**
   - Конфиг: `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf`
   - Лог запусков: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (ротация в `proton.log.1` при размере ≥256 КиБ)
@@ -195,7 +196,7 @@ sudo dnf remove epic-games-launcher
 sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
 ```
 
-Установленные игры и данные Epic в `~/.local/share/com.epicgames.eglv2`, а также настройки и логи Proton в `~/.config/epic-games-fedora/` и `~/.local/state/epic-games-fedora/` сохраняются. После удаления пакета игры запускаются на встроенном Proton от Epic.
+Установленные игры и данные Epic в `${XDG_DATA_HOME:-~/.local/share}/com.epicgames.eglv2`, а также настройки и логи Proton в `~/.config/epic-games-fedora/` и `~/.local/state/epic-games-fedora/` сохраняются. После удаления пакета игры запускаются на встроенном Proton от Epic.
 
 ---
 

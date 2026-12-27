@@ -6,7 +6,12 @@
 
 hook=${EPIC_GAMES_PROTON_HOOK:-/usr/libexec/epic-games-fedora/epic-games-proton-hook}
 launcher=${EPIC_GAMES_LAUNCHER_BIN:-/usr/bin/EpicGamesLauncher}
-runtime_root=$HOME/.local/share/com.epicgames.eglv2/compat/runtime
+# Каталог данных Epic, как в самом EGLv2: абсолютный XDG_DATA_HOME, иначе ~/.local/share.
+case ${XDG_DATA_HOME:-} in
+  /*) data_home=$XDG_DATA_HOME ;;
+  *) data_home=$HOME/.local/share ;;
+esac
+runtime_root=$data_home/com.epicgames.eglv2/compat/runtime
 
 if command -v systemctl >/dev/null 2>&1 &&
   systemctl --user is-enabled -q epic-games-fedora-proton-hook.path >/dev/null 2>&1; then

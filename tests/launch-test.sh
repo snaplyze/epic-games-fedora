@@ -50,6 +50,7 @@ EOF
 chmod 0755 "$work/fake-launcher" "$work/hook-ok" "$work/hook-fail" "$fake_bin/systemctl"
 
 export HOME="$home_dir"
+unset XDG_DATA_HOME
 export EPIC_GAMES_LAUNCHER_BIN="$work/fake-launcher"
 export EPIC_GAMES_PROTON_HOOK="$work/hook-ok"
 export LAUNCH_OUT="$work/out"
@@ -184,7 +185,27 @@ rm -f "$LAUNCH_OUT" "$HOOK_LOG"
 check "при относительном EPIC_GAMES_PROTON_HOOK предпроверка делегирует hook apply" "apply" "$(hook_called)"
 rm -rf "$rt_root/GE-Proton-Good"
 
-# 8. Отсутствие systemctl в PATH не мешает запуску лаунчера.
+# 8. Каталог данных Epic: абсолютный XDG_DATA_HOME, иначе ~/.local/share (как в EGLv2).
+rm -rf "$rt_root"
+xdg_rt="$work/xdg data/com.epicgames.eglv2/compat/runtime/GE-Proton10-5"
+mkdir -p "$xdg_rt"
+printf '1\n' >"$xdg_rt/version"
+printf '#!/bin/sh\nexit 0\n' >"$xdg_rt/proton"
+chmod 0755 "$xdg_rt/proton"
+rm -f "$HOOK_LOG"
+XDG_DATA_HOME="$work/xdg data" PATH="$fake_bin:$PATH" "$launch"
+check "неподключённый runtime найден в XDG_DATA_HOME" "apply" "$(hook_called)"
+rm -f "$HOOK_LOG"
+(cd "$work" && XDG_DATA_HOME="xdg data" PATH="$fake_bin:$PATH" "$launch")
+check "относительный XDG_DATA_HOME игнорируется" "none" "$(hook_called)"
+mkdir -p "$rt_root"
+mv "$xdg_rt" "$rt_root/"
+rm -f "$HOOK_LOG"
+XDG_DATA_HOME="" PATH="$fake_bin:$PATH" "$launch"
+check "пустой XDG_DATA_HOME означает ~/.local/share" "apply" "$(hook_called)"
+rm -rf "$rt_root"
+
+# 9. Отсутствие systemctl в PATH не мешает запуску лаунчера.
 rm -f "$LAUNCH_OUT" "$HOOK_LOG"
 no_sysctl_bin="$work/no-sysctl-bin"
 mkdir -p "$no_sysctl_bin"

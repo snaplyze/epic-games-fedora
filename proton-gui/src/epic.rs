@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fmt;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
@@ -31,8 +32,17 @@ struct PendingGame {
     dir: String,
 }
 
-pub fn data_dir(home: &Path) -> PathBuf {
-    home.join(".local/share/com.epicgames.eglv2")
+/// Каталог пользовательских данных, как его выбирает EGLv2: абсолютный `XDG_DATA_HOME`,
+/// иначе `~/.local/share`.
+pub fn data_home(xdg_data_home: Option<OsString>, home: &Path) -> PathBuf {
+    xdg_data_home
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".local/share"))
+}
+
+fn data_dir(data_home: &Path) -> PathBuf {
+    data_home.join("com.epicgames.eglv2")
 }
 
 /// Читает строковый ключ JSON с настоящим zero-copy заимствованием неэкранированных ключей
@@ -425,8 +435,8 @@ fn read_installations_limited(path: &Path, max_bytes: u64) -> Option<Vec<String>
     Some(valid_lines)
 }
 
-pub fn installed_games(home: &Path) -> Vec<Game> {
-    let data_dir = data_dir(home);
+pub fn installed_games(data_home: &Path) -> Vec<Game> {
+    let data_dir = data_dir(data_home);
     let path = data_dir.join("installations.jsonl");
     let Some(valid_lines) = read_installations_limited(&path, MAX_INSTALLATIONS_BYTES) else {
         return Vec::new();
@@ -593,6 +603,16 @@ not json
         assert_eq!(by_id["app1"].dir, "/games/Good");
         assert_eq!(by_id["app2"].dir, "/games/Newer");
         assert_eq!(by_id["fallback_app"].title, "fallback_app");
+    }
+
+    #[test]
+    fn data_home_follows_only_absolute_xdg_data_home() {
+        let home = Path::new("/home/user");
+        let resolve = |value: Option<&str>| data_home(value.map(OsString::from), home);
+        assert_eq!(resolve(Some("/data/xdg")), Path::new("/data/xdg"));
+        for ignored in [None, Some(""), Some("relative/dir")] {
+            assert_eq!(resolve(ignored), Path::new("/home/user/.local/share"));
+        }
     }
 
     #[test]

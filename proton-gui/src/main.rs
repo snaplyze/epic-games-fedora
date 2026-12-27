@@ -128,7 +128,7 @@ fn print_list() {
         }
     };
     let installs = protons::discover(&home);
-    let games = epic::installed_games(&home);
+    let games = epic::installed_games(&epic::data_home(std::env::var_os("XDG_DATA_HOME"), &home));
     let text = format_list(&hook, &config, &installs, &games, russian());
     // Оборванный вывод (например, `| head`) не ошибка.
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -597,7 +597,7 @@ fn build_page(window: &adw::ApplicationWindow, toasts: &adw::ToastOverlay) -> ad
     let home = glib::home_dir();
     let hook = epic::apply_hook();
     let installs = protons::discover(&home);
-    let games = epic::installed_games(&home);
+    let games = epic::installed_games(&epic::data_home(std::env::var_os("XDG_DATA_HOME"), &home));
 
     let config_path = ProtonConfig::path();
     let (config, load_error) = match ProtonConfig::load(&config_path) {

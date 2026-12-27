@@ -12,7 +12,12 @@
 
 set -euo pipefail
 
-runtime_root="$HOME/.local/share/com.epicgames.eglv2/compat/runtime"
+# Каталог данных Epic, как в самом EGLv2: абсолютный XDG_DATA_HOME, иначе ~/.local/share.
+case ${XDG_DATA_HOME:-} in
+  /*) data_home=$XDG_DATA_HOME ;;
+  *) data_home=$HOME/.local/share ;;
+esac
+runtime_root="$data_home/com.epicgames.eglv2/compat/runtime"
 self_path=$(readlink -f -- "${BASH_SOURCE[0]}")
 router="${self_path%/*}/epic-games-proton-router"
 stub_marker="# epic-games-fedora proton stub"
