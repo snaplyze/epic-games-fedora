@@ -28,7 +28,7 @@ export XDG_RUNTIME_DIR="$work/run"
 mkdir -p "$XDG_RUNTIME_DIR"
 unset UMU_ID STORE WAYLAND_DISPLAY DISPLAY STEAM_COMPAT_INSTALL_PATH LD_LIBRARY_PATH
 # Уведомление на английском, русский проверяется отдельно.
-unset LANGUAGE LC_ALL LC_MESSAGES
+unset LANGUAGE LC_ALL LC_MESSAGES XDG_DATA_HOME
 export LANG=C.UTF-8
 
 # Поддельные notify-send, timeout, setsid и epic-games-proton для проверки подсказки.
@@ -393,6 +393,20 @@ check "apply --status активирует новый runtime и выводит 
 check "apply --status совпадает со status (включая inactive на симлинке proton.epic)" \
   "$pure_status_out" "$apply_status_out"
 rm -rf "$status_dir" "$inact_sym_dir"
+
+# --- #77: каталог данных Epic следует абсолютному XDG_DATA_HOME, как в EGLv2 ---
+xdg_data="$work/xdg data"
+xdg_runtime="$xdg_data/com.epicgames.eglv2/compat/runtime/GE-Proton-Xdg"
+fake_proton "$xdg_runtime" epic-xdg
+echo "1 GE-Proton-Xdg" >"$xdg_runtime/version"
+default_status=$("$hook" status)
+check "apply подключает runtime в XDG_DATA_HOME" "$(printf 'GE-Proton-Xdg\tactive')" \
+  "$(XDG_DATA_HOME="$xdg_data" "$hook" apply --status 2>/dev/null)"
+check "игра из XDG_DATA_HOME идёт через роутер" "epic-xdg|run x||" \
+  "$("$xdg_runtime/proton" run x && cat "$result")"
+check "относительный XDG_DATA_HOME игнорируется" "$default_status" \
+  "$(cd "$work" && XDG_DATA_HOME="xdg data" "$hook" status)"
+check "пустой XDG_DATA_HOME означает ~/.local/share" "$default_status" "$(XDG_DATA_HOME="" "$hook" status)"
 
 # --- AUD-22: ротация proton.log -> proton.log.1 при >256 KiB и пути с хвостовыми '/' ---
 rot_log="$XDG_STATE_HOME/epic-games-fedora/proton.log"

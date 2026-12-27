@@ -122,7 +122,8 @@ flowchart LR
   Stub -.->|"fallback if removed / error"| Orig["proton.epic (Epic runtime)"]
 ```
 
-- **Proton hook (`epic-games-proton-hook`):** watches `~/.local/share/com.epicgames.eglv2/compat/runtime/` via `epic-games-fedora-proton-hook.path`, atomically preserves Epic's original launcher script as `proton.epic`, and installs a lightweight stub that invokes `epic-games-proton-router`. If the package is removed or the chosen Proton disappears, the stub falls back directly to `proton.epic`.
+- **Proton hook (`epic-games-proton-hook`):** watches `${XDG_DATA_HOME:-~/.local/share}/com.epicgames.eglv2/compat/runtime/` via `epic-games-fedora-proton-hook.path`, atomically preserves Epic's original launcher script as `proton.epic`, and installs a lightweight stub that invokes `epic-games-proton-router`. If the package is removed or the chosen Proton disappears, the stub falls back directly to `proton.epic`.
+- **Custom `XDG_DATA_HOME`:** the hook, the launcher wrapper, and the chooser follow it just like Epic does. Automatic watching follows it only if the systemd user manager itself runs with the variable (a `user@.service` drop-in; `environment.d` is not enough). Otherwise a new runtime is connected the next time you start Epic from the app menu or open the chooser.
 - **Configuration & logs:**
   - Config: `${XDG_CONFIG_HOME:-~/.config}/epic-games-fedora/proton.conf`
   - Launch log: `${XDG_STATE_HOME:-~/.local/state}/epic-games-fedora/proton.log` (rotates to `proton.log.1` at ≥256 KiB)
@@ -195,7 +196,7 @@ To also remove the DNF repository file:
 sudo rm -f /etc/yum.repos.d/epic-games-fedora.repo
 ```
 
-Your games and Epic settings in `~/.local/share/com.epicgames.eglv2`, as well as Proton settings/logs in `~/.config/epic-games-fedora/` and `~/.local/state/epic-games-fedora/`, are preserved. After removal, games run on Epic's own Proton.
+Your games and Epic settings in `${XDG_DATA_HOME:-~/.local/share}/com.epicgames.eglv2`, as well as Proton settings/logs in `~/.config/epic-games-fedora/` and `~/.local/state/epic-games-fedora/`, are preserved. After removal, games run on Epic's own Proton.
 
 ---
 
