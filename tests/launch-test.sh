@@ -198,9 +198,12 @@ check "неподключённый runtime найден в XDG_DATA_HOME" "appl
 rm -f "$HOOK_LOG"
 (cd "$work" && XDG_DATA_HOME="xdg data" PATH="$fake_bin:$PATH" "$launch")
 check "относительный XDG_DATA_HOME игнорируется" "none" "$(hook_called)"
+mkdir -p "$rt_root"
+mv "$xdg_rt" "$rt_root/"
 rm -f "$HOOK_LOG"
 XDG_DATA_HOME="" PATH="$fake_bin:$PATH" "$launch"
-check "пустой XDG_DATA_HOME означает ~/.local/share" "none" "$(hook_called)"
+check "пустой XDG_DATA_HOME означает ~/.local/share" "apply" "$(hook_called)"
+rm -rf "$rt_root"
 
 # 9. Отсутствие systemctl в PATH не мешает запуску лаунчера.
 rm -f "$LAUNCH_OUT" "$HOOK_LOG"

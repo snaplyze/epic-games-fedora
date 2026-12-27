@@ -402,8 +402,8 @@ echo "1 GE-Proton-Xdg" >"$xdg_runtime/version"
 default_status=$("$hook" status)
 check "apply подключает runtime в XDG_DATA_HOME" "$(printf 'GE-Proton-Xdg\tactive')" \
   "$(XDG_DATA_HOME="$xdg_data" "$hook" apply --status 2>/dev/null)"
-check "игра из XDG_DATA_HOME идёт через роутер" "epic-xdg|run x||" \
-  "$("$xdg_runtime/proton" run x && cat "$result")"
+check "игра из XDG_DATA_HOME идёт через роутер" "epic-xdg|run x|| yes" \
+  "$("$xdg_runtime/proton" run x && tr '\n' ' ' <"$result"; grep -q 'proton=epic:GE-Proton-Xdg verb=run' "$XDG_STATE_HOME/epic-games-fedora/proton.log" && echo yes)"
 check "относительный XDG_DATA_HOME игнорируется" "$default_status" \
   "$(cd "$work" && XDG_DATA_HOME="xdg data" "$hook" status)"
 check "пустой XDG_DATA_HOME означает ~/.local/share" "$default_status" "$(XDG_DATA_HOME="" "$hook" status)"
