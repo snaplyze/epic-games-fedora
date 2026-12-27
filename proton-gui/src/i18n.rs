@@ -1,7 +1,7 @@
 //! Язык подписей: русский при русской локали, иначе английский.
 //!
-//! Язык берётся так же, как в пункте трея (tray/epic-games-tray.c): первый из
-//! g_get_language_names(), то есть из LANGUAGE, LC_ALL, LC_MESSAGES и LANG.
+//! Берётся первый из g_get_language_names(), то есть из LANGUAGE, LC_ALL,
+//! LC_MESSAGES и LANG, так же, как в уведомлении epic-games-proton-router.
 
 use std::sync::OnceLock;
 

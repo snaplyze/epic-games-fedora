@@ -6,7 +6,6 @@
 
 hook=${EPIC_GAMES_PROTON_HOOK:-/usr/libexec/epic-games-fedora/epic-games-proton-hook}
 launcher=${EPIC_GAMES_LAUNCHER_BIN:-/usr/bin/EpicGamesLauncher}
-tray_dir=/usr/lib64/epic-games-fedora/tray
 runtime_root=$HOME/.local/share/com.epicgames.eglv2/compat/runtime
 
 if command -v systemctl >/dev/null 2>&1 &&
@@ -73,8 +72,4 @@ if needs_hook_apply; then
   "$hook" apply >/dev/null || true
 fi
 
-# Подменная библиотека трея добавляет в меню трея Epic пункт «Выбрать Proton для игр»
-# (см. tray/epic-games-tray.c). В этом каталоге больше ничего нет.
-LD_LIBRARY_PATH=$tray_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-export LD_LIBRARY_PATH
 exec "$launcher" "$@"

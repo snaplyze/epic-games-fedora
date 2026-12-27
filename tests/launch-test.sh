@@ -81,12 +81,12 @@ EOF
   chmod 0755 "$dir/proton" "$dir/proton.epic"
 }
 
-# 1. Нет каталога runtime: 0 вызовов hook, пустой LD_LIBRARY_PATH без ':', включённый .path запускается.
+# 1. Нет каталога runtime: 0 вызовов hook, LD_LIBRARY_PATH не появляется, включённый .path запускается.
 rm -f "$LAUNCH_OUT" "$HOOK_LOG" "$SYSCTL_LOG"
 env -u LD_LIBRARY_PATH PATH="$fake_bin:$PATH" FAKE_SYSCTL_ENABLED=0 \
   "$launch" "com.epicgames.launcher://apps/foo bar?x=1&y=2" "-flag with space"
-check "пустой LD_LIBRARY_PATH без висячего двоеточия" \
-  "LD=/usr/lib64/epic-games-fedora/tray" "$(sed -n 1p "$LAUNCH_OUT")"
+check "незаданный LD_LIBRARY_PATH остаётся незаданным" \
+  "LD=UNSET" "$(sed -n 1p "$LAUNCH_OUT")"
 check "аргументы и URI с пробелами переданы точно" \
   "$(printf 'ARGC=2\nARG=com.epicgames.launcher://apps/foo bar?x=1&y=2\nARG=-flag with space')" \
   "$(sed -n '2,$p' "$LAUNCH_OUT")"
@@ -100,8 +100,8 @@ write_stub_runtime "$rt_root/GE-Proton10-1" "$work/epic-games-proton-router"
 rm -f "$LAUNCH_OUT" "$HOOK_LOG" "$SYSCTL_LOG"
 LD_LIBRARY_PATH="/opt/a:/opt/b" PATH="$fake_bin:$PATH" FAKE_SYSCTL_ENABLED=1 \
   "$launch" --arg
-check "непустой LD_LIBRARY_PATH сохраняет пользовательские пути" \
-  "LD=/usr/lib64/epic-games-fedora/tray:/opt/a:/opt/b" "$(sed -n 1p "$LAUNCH_OUT")"
+check "пользовательский LD_LIBRARY_PATH передан без изменений" \
+  "LD=/opt/a:/opt/b" "$(sed -n 1p "$LAUNCH_OUT")"
 check "отключённый пользователем .path не запускается" \
   "--user is-enabled -q epic-games-fedora-proton-hook.path" "$(cat "$SYSCTL_LOG")"
 check "при актуальной заглушке hook не вызывается" "none" "$(hook_called)"
@@ -135,7 +135,7 @@ rm -f "$LAUNCH_OUT" "$HOOK_LOG" "$SYSCTL_LOG"
 EPIC_GAMES_PROTON_HOOK="$work/hook-fail" env -u LD_LIBRARY_PATH PATH="$fake_bin:$PATH" FAKE_SYSCTL_ENABLED=1 \
   "$launch"
 check "ошибка hook не мешает запуску лаунчера" \
-  "$(printf 'LD=/usr/lib64/epic-games-fedora/tray\nARGC=0')" "$(cat "$LAUNCH_OUT")"
+  "$(printf 'LD=UNSET\nARGC=0')" "$(cat "$LAUNCH_OUT")"
 check "провалившийся hook вызывался" "fail:apply" "$(hook_called)"
 rm -rf "$rt_root/GE-Proton10-4"
 
@@ -190,6 +190,6 @@ no_sysctl_bin="$work/no-sysctl-bin"
 mkdir -p "$no_sysctl_bin"
 env -u LD_LIBRARY_PATH PATH="$no_sysctl_bin" "$launch" hello
 check "работа без systemctl в окружении" \
-  "$(printf 'LD=/usr/lib64/epic-games-fedora/tray\nARGC=1\nARG=hello')" "$(cat "$LAUNCH_OUT")"
+  "$(printf 'LD=UNSET\nARGC=1\nARG=hello')" "$(cat "$LAUNCH_OUT")"
 
 finish_checks

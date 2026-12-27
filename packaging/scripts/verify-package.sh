@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Проверяет собранный RPM: состав файлов, зависимости, подстановки, трей и rpmlint --strict.
+# Проверяет собранный RPM: состав файлов, зависимости, подстановки и rpmlint --strict.
 # Использование: verify-package.sh <файл.rpm>
 
 set -euo pipefail
@@ -24,7 +24,6 @@ for path in \
   /usr/libexec/epic-games-fedora/epic-games-proton-hook \
   /usr/libexec/epic-games-fedora/epic-games-proton-router \
   /usr/libexec/epic-games-fedora/epic-games-update \
-  /usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1 \
   /usr/lib/systemd/system/epic-games-fedora-update.service \
   /usr/lib/systemd/system/epic-games-fedora-update.timer \
   /usr/lib/systemd/user/epic-games-fedora-proton-hook.path \
@@ -37,13 +36,14 @@ for path in \
   /etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora; do
   grep -qxF "$path" <<<"$files" || fail "нет файла $path"
 done
+grep -q '^/usr/lib64/' <<<"$files" && fail "пакет ставит свои библиотеки в /usr/lib64"
 
 requires=$(rpm -qp --requires "$rpm_file")
 grep -q '^libEOSSDK' <<<"$requires" && fail "пакет требует libEOSSDK извне"
+grep -q 'appindicator' <<<"$requires" && fail "пакет требует appindicator: EGLv2 рисует трей сам"
 for dep in \
   'libwebkit2gtk-4.1.so.0()(64bit)' \
   'libadwaita-1.so.0()(64bit)' \
-  'libayatana-appindicator-gtk3(x86-64)' \
   '/usr/bin/dnf' \
   '/usr/bin/flock' \
   '/usr/bin/gpgv' \
@@ -56,10 +56,8 @@ done
 
 provides=$(rpm -qp --provides "$rpm_file")
 grep -q '^libEOSSDK' <<<"$provides" && fail "пакет объявляет libEOSSDK как общую библиотеку"
-grep -q 'libepic-games-fedora-tray' <<<"$provides" && fail "утечка libepic-games-fedora-tray в Provides"
-grep -q 'libayatana-appindicator3' <<<"$provides" && fail "утечка libayatana-appindicator3 в Provides"
 
-# Адрес релизов подставлен во всех 3 файлах с @UPDATE_REPO@, библиотека трея валидна.
+# Адрес релизов подставлен во всех 3 файлах с @UPDATE_REPO@.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # Потоковое извлечение через bsdtar: без временного payload.cpio (~326 МиБ) и в ~4× быстрее rpm2cpio.
@@ -67,7 +65,6 @@ bsdtar -xf "$rpm_file" -C "$work" \
   ./usr/libexec/epic-games-fedora/epic-games-update \
   ./usr/lib/systemd/system/epic-games-fedora-update.service \
   ./usr/lib/systemd/system/epic-games-fedora-update.timer \
-  ./usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1 \
   ./etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora
 
 if [[ ! -f $work/etc/pki/rpm-gpg/RPM-GPG-KEY-epic-games-fedora ]] ||
@@ -82,12 +79,6 @@ for text_file in \
   [[ -f $text_file ]] || { fail "не извлечён $text_file"; continue; }
   grep -qF '@UPDATE_REPO@' "$text_file" && fail "не подставлен @UPDATE_REPO@ в $(basename "$text_file")"
 done
-
-# Подменная библиотека трея: своя soname и настоящая библиотека по абсолютному пути.
-tray_dynamic=$(readelf -d "$work/usr/lib64/epic-games-fedora/tray/libayatana-appindicator3.so.1")
-grep -qF '[libepic-games-fedora-tray.so]' <<<"$tray_dynamic" || fail "у библиотеки трея не та soname"
-grep -qF '[/usr/lib64/libayatana-appindicator3.so.1]' <<<"$tray_dynamic" ||
-  fail "библиотека трея не зависит от настоящей по абсолютному пути"
 
 rpmlint --strict -r "$repo_root/packaging/rpm/epic-games-launcher.rpmlintrc" "$rpm_file" || fail "rpmlint --strict нашёл замечания"
 

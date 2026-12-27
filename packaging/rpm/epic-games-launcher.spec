@@ -18,8 +18,8 @@
 # Многопоточное zstd-сжатие ускоряет сборку ~320 МиБ бинарников Epic на порядок при близком размере RPM.
 %global _binary_payload w12T0.zstdio
 
-# EOS SDK и подменная библиотека трея лежат внутри пакета: не объявляем их общесистемными библиотеками.
-%global __provides_exclude_from ^(%{_prefix}/lib/.*\\.so|%{_libdir}/epic-games-fedora/.*)$
+# EOS SDK лежит внутри пакета: не объявляем его общесистемной библиотекой.
+%global __provides_exclude_from ^%{_prefix}/lib/.*\\.so$
 %global __requires_exclude      ^libEOSSDK-Linux-Shipping\\.so
 
 Name:           %{appname}
@@ -43,11 +43,8 @@ BuildRequires:  findutils
 BuildRequires:  gawk
 BuildRequires:  gcc
 BuildRequires:  grep
-BuildRequires:  gtk3-devel
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
-BuildRequires:  libayatana-appindicator-gtk3%{?_isa}
-BuildRequires:  patchelf
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  rust
 BuildRequires:  squashfs-tools
@@ -55,8 +52,6 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       xdg-utils
 Requires:       hicolor-icon-theme
-# подменная библиотека трея подключает настоящую по абсолютному пути
-Requires:       libayatana-appindicator-gtk3%{?_isa}
 # epic-games-update и скрипты Proton
 Requires:       /usr/bin/dnf
 Requires:       /usr/bin/flock
@@ -125,7 +120,6 @@ export RUSTFLAGS
 cd %{srcname}
 %set_build_flags
 %adjust_rustflags
-tray/build.sh tray-build
 cd proton-gui
 cargo build --release --offline --locked
 
@@ -156,8 +150,6 @@ done
 sed 's|@UPDATE_REPO@|%{update_repo}|g' libexec/epic-games-update >epic-games-update
 install -Dpm0755 epic-games-update %{buildroot}%{_libexecdir}/epic-games-fedora/epic-games-update
 install -Dpsm0755 proton-gui/target/release/epic-games-proton %{buildroot}%{_bindir}/epic-games-proton
-install -Dpsm0755 tray-build/libayatana-appindicator3.so.1 \
-  %{buildroot}%{_libdir}/epic-games-fedora/tray/libayatana-appindicator3.so.1
 
 for unit in epic-games-fedora-update.service epic-games-fedora-update.timer; do
   sed 's|@UPDATE_REPO@|%{update_repo}|g' data/systemd/system/$unit >$unit
